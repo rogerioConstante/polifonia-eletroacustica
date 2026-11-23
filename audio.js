@@ -9,9 +9,12 @@
 //  - 'gliss'    → feixe de trajetórias contínuas entre as bordas do
 //                  polígono (ver continuo.js); ignora ritmo, ADSR e
 //                  quantização
-//  - 'continuo' → material pré-calculado que preenche a área do
-//                  polígono (ver continuo.js); ignora ritmo, ADSR e
-//                  série de alturas
+//  - 'continuo' → Massa sonora: material pré-calculado que preenche a
+//                  área do polígono (ver continuo.js); ignora ritmo, ADSR
+//                  e série de alturas
+//  - 'esculpido'→ Espectro esculpido: som base estático (Aditiva ou FM)
+//                  filtrado pela forma do polígono (ver continuo.js);
+//                  ignora ritmo, ADSR e quantização
 //
 // Timbres:
 //  - 'sine', 'aditiva', 'fm', 'granular', 'ruido'
@@ -122,7 +125,39 @@ export function ajustarAoPoligono(f, faixa, quant, opcoes = {}) {
 // ------------------------------------------------------------
 // Interseção polígono × vertical
 // ------------------------------------------------------------
+// Em polígonos que começam ou terminam em ponta (um único vértice no
+// extremo), a vertical nesse instante toca só o vértice: a faixa tem
+// largura zero e o ataque seria descartado. Nesse caso a faixa é medida
+// um pouco para dentro do polígono: o mínimo necessário para caber ao
+// menos um semitom (até 100 ms); senão, a faixa mais larga encontrada.
+const SONDAS_PONTA_S = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1];
+const RAZAO_SEMITOM = Math.pow(2, 1 / 12);
+
 export function intervalosVerticaisEm(vertices, t) {
+  const ints = intervalosVerticaisBrutos(vertices, t);
+  if (ints.length) return ints;
+  if (!vertices || vertices.length < 3) return [];
+  // Só sonda dentro da extensão temporal do polígono, e só para dentro.
+  let tMin = Infinity, tMax = -Infinity;
+  for (const v of vertices) { if (v.t < tMin) tMin = v.t; if (v.t > tMax) tMax = v.t; }
+  if (t < tMin - 1e-9 || t > tMax + 1e-9) return [];
+  const razao = (fx) => Math.max(...fx.map(([a, b]) => b / a));
+  let melhor = [], melhorRazao = 1;
+  for (const dt of SONDAS_PONTA_S) {
+    for (const s of [dt, -dt]) {
+      const ts = Math.max(tMin, Math.min(tMax, t + s));
+      if (ts === t) continue;
+      const sonda = intervalosVerticaisBrutos(vertices, ts);
+      if (!sonda.length) continue;
+      const r = razao(sonda);
+      if (r >= RAZAO_SEMITOM) return sonda;
+      if (r > melhorRazao) { melhor = sonda; melhorRazao = r; }
+    }
+  }
+  return melhor;
+}
+
+function intervalosVerticaisBrutos(vertices, t) {
   if (!vertices || vertices.length < 3) return [];
   const fInts = [];
   for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
@@ -135,7 +170,9 @@ export function intervalosVerticaisEm(vertices, t) {
   if (fInts.length < 2) return [];
   fInts.sort((x, y) => x - y);
   const out = [];
-  for (let i = 0; i + 1 < fInts.length; i += 2) out.push([fInts[i], fInts[i + 1]]);
+  for (let i = 0; i + 1 < fInts.length; i += 2) {
+    if (fInts[i + 1] > fInts[i]) out.push([fInts[i], fInts[i + 1]]);   // ignora faixas de largura zero
+  }
   return out;
 }
 
@@ -305,8 +342,10 @@ export function gerarEventosCamada(cam, duracaoTotal) {
   const t1 = Math.min(duracaoTotal, tMax);
   if (t1 <= t0) return ev;
 
-  // ---- Som contínuo e glissando: um único evento, calculado por continuo.js ----
-  if (cam.tipoObjeto === 'continuo' || cam.tipoObjeto === 'gliss') {
+  // ---- Massa sonora, glissando e espectro esculpido: um único evento,
+  //      calculado por continuo.js ----
+  if (cam.tipoObjeto === 'continuo' || cam.tipoObjeto === 'gliss' ||
+      cam.tipoObjeto === 'esculpido') {
     const fs = cam.vertices.map(v => v.f);
     ev.push({
       t: t0,
@@ -324,6 +363,8 @@ export function gerarEventosCamada(cam, duracaoTotal) {
         quant: cam.tipoObjeto === 'continuo'
           ? (cam.quantizacaoAltura || { modo: 'livre' }) : null,
         nGliss: cam.tipoObjeto === 'gliss' ? cam.densidadeGliss : null,
+        suavidadeBordaMs: cam.tipoObjeto === 'esculpido'
+          ? Math.max(0, Math.min(2000, +(cam.suavidadeBordaMs ?? 150) || 0)) : null,
         semente: cam.semente,
         t0, t1,
       },
@@ -455,7 +496,7 @@ function sintetizarNota(ctx, dest, ev, t0, t1, timbre) {
   }
   if (timbre.tipo === 'fm') {
     const razao = timbre.razao || 2;
-    const indice = timbre.indice || 3;
+    const indice = timbre.indice ?? 3;
     const carrier = ctx.createOscillator();
     carrier.type = 'sine';
     carrier.frequency.setValueAtTime(f, t0);
@@ -528,7 +569,8 @@ function sintetizarGranularAtaque(ctx, dest, ev, t0, t1, timbre) {
 }
 
 // ------------------------------------------------------------
-// Som contínuo e glissando: cálculo em Worker, cache e agendamento
+// Massa sonora, glissando e espectro esculpido: cálculo em Worker,
+// cache e agendamento
 // ------------------------------------------------------------
 const CACHE_CONTINUO_MAX_AMOSTRAS = 120e6;  // ≈ 480 MB
 const cacheContinuo = new Map();            // chave → Promise<resultado>
@@ -644,7 +686,7 @@ export async function prepararContinuos(eventos, sampleRate, aoProgredir = null)
   return { omitidos, avisos: [...avisos] };
 }
 
-/** Agenda de uma só vez os sons contínuos ainda não terminados em deTempo. */
+/** Agenda de uma só vez os sons pré-calculados ainda não terminados em deTempo. */
 function agendarContinuos(ctx, projeto, eventos, grafo, inicioCtx, deTempo) {
   const FADE = 0.005;
   for (const cam of projeto.camadas) {

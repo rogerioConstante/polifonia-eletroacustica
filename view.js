@@ -166,11 +166,15 @@ function formatarSegundos(s) {
   return s.toFixed(0) + 's';
 }
 
+// Camadas mudas continuam visíveis (cinza claro) para que possam ser
+// selecionadas e desmutadas. São desenhadas primeiro, por baixo das ativas.
+const COR_MUDA = '#c8c8c8';
+const estaMuda = (cam) => cam.mudo && !cam.solo;
+
 export function desenharCamadas() {
-  for (const cam of estado.projeto.camadas) {
-    if (cam.mudo && !cam.solo) continue;
-    desenharPoligono(cam);
-  }
+  const cams = estado.projeto.camadas;
+  for (const cam of cams) if (estaMuda(cam)) desenharPoligono(cam);
+  for (const cam of cams) if (!estaMuda(cam)) desenharPoligono(cam);
 }
 
 function corComAlfa(hex, alfa) {
@@ -182,8 +186,10 @@ function corComAlfa(hex, alfa) {
 
 function desenharPoligono(cam) {
   const v = cam.vertices;
+  const muda = estaMuda(cam);
+  const cor = muda ? COR_MUDA : cam.cor;
   if (v.length < 3) {
-    if (v.length === 2) desenharLinhaTemporaria(v, cam.cor);
+    if (v.length === 2) desenharLinhaTemporaria(v, cor);
     return;
   }
   const pts = v.map(p => [tParaX(p.t), fParaY(p.f)]);
@@ -194,9 +200,9 @@ function desenharPoligono(cam) {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
   ctx.clip();
-  ctx.fillStyle = corComAlfa(cam.cor, 0.30);
+  ctx.fillStyle = corComAlfa(cor, muda ? 0.25 : 0.30);
   ctx.fillRect(CALHA_PX, 0, W - CALHA_PX, H);
-  desenharPadrao(cam.padraoPreenchimento, cam.cor);
+  desenharPadrao(cam.padraoPreenchimento, cor);
   ctx.restore();
 
   ctx.beginPath();
@@ -204,21 +210,23 @@ function desenharPoligono(cam) {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
   ctx.lineWidth = estaSelecionada(cam.id) ? 2.5 : 1.5;
-  ctx.strokeStyle = estaSelecionada(cam.id) ? '#000' : corComAlfa(cam.cor, 0.9);
+  ctx.strokeStyle = estaSelecionada(cam.id) ? '#000' : corComAlfa(cor, 0.9);
+  if (muda) ctx.setLineDash([5, 4]);
   ctx.stroke();
+  ctx.setLineDash([]);
 
   for (const p of pts) {
     ctx.beginPath();
     ctx.arc(p[0], p[1], estaSelecionada(cam.id) ? 4 : 3, 0, Math.PI * 2);
-    ctx.fillStyle = estaSelecionada(cam.id) ? '#000' : cam.cor;
+    ctx.fillStyle = estaSelecionada(cam.id) ? '#000' : cor;
     ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
   }
 
   const c = centroide(pts);
-  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillStyle = muda ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.7)';
   ctx.font = '11px system-ui'; ctx.textAlign = 'center';
-  ctx.fillText(cam.nome, c[0], c[1]);
+  ctx.fillText(muda ? cam.nome + ' (mudo)' : cam.nome, c[0], c[1]);
 }
 
 function centroide(pts) {
@@ -554,6 +562,10 @@ export function desenharRelacoes() {
       if (r.ritmo != null)      ativos.push('R' + r.ritmo);
       if (r.direcao != null)    ativos.push('D' + r.direcao);
       if (r.intervalar != null) ativos.push('I' + r.intervalar);
+      if (r.harmonico) {
+        const nModo = { livre: 1, simultaneos: 2, tratadas: 3, consonantes: 4 }[r.harmonico.modo] || 1;
+        ativos.push('H' + nModo + (nModo > 1 ? '·' + r.harmonico.rigor : ''));
+      }
       if (ativos.length) {
         const txt = ativos.join(' ');
         ctx.font = '10px system-ui';

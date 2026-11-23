@@ -1,5 +1,6 @@
 // ============================================================
-// continuo.js — Síntese do objeto "Som contínuo"
+// continuo.js — Síntese dos objetos "Massa sonora", "Glissando" e
+//                "Espectro esculpido"
 // Polifonia Eletroacústica — Copyright (C) 2026 Rogério Tavares Constante
 // Licença GPL-3.0 ou posterior (ver LICENSE).
 // ============================================================
@@ -33,10 +34,32 @@
 // Granular com arquivo de áudio: um cursor percorre o arquivo em vaivém,
 // em função do tempo musical. Cada grão é sempre lido para a frente e
 // transposto para que a frequência dominante do trecho caia na altura-
-// alvo. No som contínuo, o resultado ainda passa pela máscara do polígono.
+// alvo. Na massa sonora, o resultado ainda passa pela máscara do polígono.
 // Com timbre.transporGrao === false não há transposição nem seleção de
 // grãos pela geometria: em todos os tipos de objeto, só a máscara delimita
 // as frequências, e o nível reflete a energia realmente presente na área.
+//
+// Espectro esculpido (desc.modo === 'esculpido'): um som base estático,
+// que dura todo o objeto, filtrado pela forma do polígono. Cada parcial
+// soa enquanto sua frequência está dentro do polígono (equivale a um
+// passa-banda ideal que segue a seção vertical da área), com ataque e
+// release em cosseno de desc.suavidadeBordaMs, sempre por dentro da área:
+// num trecho mais curto que ataque + release, as rampas são encurtadas.
+//  - aditiva → até duas formas, somadas:
+//              original: fundamental f1, harmônicos f1·h
+//              espelho:  fundamental f2, parciais descendo:
+//                        A (intervalos): f2/h
+//                        B (Hz):         f2 − (h−1)·f1
+//  - fm      → frequência de referência F: é a própria portadora, ou o
+//              centroide do espectro (média das frequências ponderada
+//              pelas amplitudes, já com as bandas rebatidas e sem as
+//              descartadas); neste caso a portadora é fc = F / C, onde
+//              C é o centroide do molde espectral (o formato só muda de
+//              escala com fc, porque razão e índice são relativos a fc)
+// Fundamentais e referência da FM em modo automático vêm do polígono:
+// f1 = freq. mínima, f2 = freq. máxima, F = média aritmética entre as
+// duas. Em modo manual, valem os valores em Hz do timbre.
+// A extensão do espectro depende só dos parâmetros do timbre.
 //
 // Módulo puro: sem DOM e sem Web Audio. Roda dentro do Worker.
 // ============================================================
@@ -58,6 +81,8 @@ const ANALISE_N = 4096;          // análise da frequência dominante
 const ANALISE_HOP = 1024;
 const ANALISE_F_MIN = 40;
 const TRANSPOSICAO_MAX = 4;      // ±2 oitavas
+const MAX_HARM_ESCULPIDO = 256;  // harmônicos da Aditiva no espectro esculpido
+const F_AUDIVEL_MIN = 20;        // parciais espelhados abaixo disto são descartados
 
 // ------------------------------------------------------------
 // PRNG (a mesma família usada em audio.js)
@@ -237,7 +262,7 @@ function listarParciais(desc, sr, poly, lMin, lMax) {
   return lista;
 }
 
-function somarParcial(saida, p, sr, t0) {
+function somarParcial(saida, p, sr, t0, fadeS = FADE_S) {
   const w = 2 * Math.PI * p.f / sr;
   const cr = Math.cos(w), ci = Math.sin(w);
   const BLOCO = 4096;  // refaz a fase exata para não acumular erro
@@ -246,7 +271,7 @@ function somarParcial(saida, p, sr, t0) {
     const iB = Math.min(saida.length, Math.round((tb - t0) * sr));
     const L = iB - iA;
     if (L <= 1) continue;
-    const F = Math.min(Math.round(FADE_S * sr), L >> 1);
+    const F = Math.min(Math.round(fadeS * sr), L >> 1);
     const dG = F > 0 ? Math.PI / F : 0;
     for (let ini = iA; ini < iB; ini += BLOCO) {
       const fim = Math.min(iB, ini + BLOCO);
@@ -567,6 +592,113 @@ function filtrarPorMascara(entrada, desc, sr, n, faixasEm) {
 }
 
 // ------------------------------------------------------------
+// Render: espectro esculpido
+// ------------------------------------------------------------
+/** Frequência manual (Hz) ou, em modo automático, a do polígono. */
+function freqConfigurada(auto, manual, padrao) {
+  return (auto === false && manual > 0) ? manual : padrao;
+}
+
+/** Portadora da FM do espectro esculpido. Com referencia 'centro', o
+ *  centroide (ponderado pela amplitude) das bandas que soam cai em
+ *  `alvo`. As bandas fora de [F_AUDIVEL_MIN, sr·0,49] são descartadas,
+ *  e quais ficam depende de fc: por isso o cálculo é refeito até
+ *  estabilizar. Também usada pelo painel. */
+export function portadoraEsculpido(timbre, alvo, sr) {
+  if (timbre.referencia !== 'centro' || !(alvo > 0)) return alvo;
+  const molde = espectroFM(timbre.razao ?? 2, timbre.indice ?? 3);
+  const fTeto = sr * 0.49;
+  const centroide = (ps) => {
+    let sa = 0, sar = 0;
+    for (const p of ps) { sa += p.a; sar += p.a * p.r; }
+    return sa > 0 ? sar / sa : 1;
+  };
+  let fc = alvo / centroide(molde);
+  for (let i = 0; i < 12; i++) {
+    const soam = molde.filter(p => fc * p.r >= F_AUDIVEL_MIN && fc * p.r <= fTeto);
+    if (!soam.length) break;
+    const novo = alvo / centroide(soam);
+    if (Math.abs(novo - fc) <= 1e-9 * fc) break;
+    fc = novo;
+  }
+  return fc;
+}
+
+/** Parciais do som base: frequências absolutas e amplitudes. */
+function parciaisEsculpido(timbre, fMin, fMax, sr) {
+  const fTeto = sr * 0.49;
+  const out = [];
+  if (timbre.tipo === 'fm') {
+    const alvo = freqConfigurada(timbre.portadoraAuto, timbre.portadora, (fMin + fMax) / 2);
+    const fc = portadoraEsculpido(timbre, alvo, sr);
+    for (const p of espectroFM(timbre.razao ?? 2, timbre.indice ?? 3)) {
+      const f = fc * p.r;
+      if (f >= F_AUDIVEL_MIN && f <= fTeto) out.push({ f, a: p.a });
+    }
+  } else {  // aditiva (também o recurso para timbres não aceitos)
+    const nHarm = (v) => Math.max(1, Math.min(MAX_HARM_ESCULPIDO, Math.round(v ?? 6)));
+    const nivel = (v) => Math.max(0, Math.min(100, v ?? 100)) / 100;
+    const espelho = timbre.espelho === true;
+    // Sem nenhuma forma ligada, vale a original (não deixa o objeto mudo).
+    const original = timbre.original !== false || !espelho;
+    const f1 = freqConfigurada(timbre.fundOrigAuto, timbre.fundOrig, fMin);
+    const f2 = freqConfigurada(timbre.fundEspAuto, timbre.fundEsp, fMax);
+    if (original) {
+      const nH = nHarm(timbre.nHarm), incl = timbre.inclinacao ?? 1.5;
+      const g = nivel(timbre.nivel);
+      for (let h = 1; h <= nH; h++) {
+        const f = f1 * h;
+        if (f > fTeto) break;
+        const a = g / Math.pow(h, incl);
+        if (a >= AMP_MIN) out.push({ f, a });
+      }
+    }
+    if (espelho) {
+      const nH = nHarm(timbre.nHarmEsp), incl = timbre.inclinacaoEsp ?? 1.5;
+      const g = nivel(timbre.nivelEsp);
+      const emHz = timbre.tipoEspelho === 'hz';
+      for (let h = 1; h <= nH; h++) {
+        const f = emHz ? f2 - (h - 1) * f1 : f2 / h;
+        if (f < F_AUDIVEL_MIN) break;  // as duas séries só descem
+        if (f > fTeto) continue;
+        const a = g / Math.pow(h, incl);
+        if (a >= AMP_MIN) out.push({ f, a });
+      }
+    }
+  }
+  return out;
+}
+
+function renderEsculpido(desc, sr, n, poly) {
+  const { t0, t1 } = desc;
+  const fs = (desc.vertices || []).map(v => v.f).filter(f => f > 0);
+  const fMin = Math.min(...fs), fMax = Math.max(...fs);
+  const r = prng((desc.semente ^ 0x5E5C0175) >>> 0);
+  const parciais = parciaisEsculpido(desc.timbre, fMin, fMax, sr);
+  const fadeS = Math.max(0, Math.min(2000, desc.suavidadeBordaMs ?? 150)) / 1000;
+
+  // Filtro: cada parcial soa nos trechos em que sua frequência está
+  // dentro do polígono; somarParcial aplica ataque e release por dentro.
+  const lista = [];
+  for (const p of parciais) {
+    const fase = r() * 2 * Math.PI;  // sorteada sempre: não depende do filtro
+    const segs = intersecao(intervalosEmAltura(poly, Math.log2(p.f)), [[t0, t1]])
+      .filter(([a, b]) => b - a >= SEGMENTO_MIN_S);
+    if (segs.length) lista.push({ f: p.f, a: p.a, fase, segs });
+  }
+
+  const saida = new Float64Array(n);
+  lista.sort((a, b) => b.a - a.a);
+  let custo = 0, omitidos = 0;
+  for (const p of lista) {
+    custo += p.segs.reduce((s, [a, b]) => s + (b - a), 0) * sr;
+    if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
+    somarParcial(saida, p, sr, t0, Math.max(FADE_S, fadeS));
+  }
+  return { saida, omitidos, itens: lista.length };
+}
+
+// ------------------------------------------------------------
 // Render: glissando
 // ------------------------------------------------------------
 function numeroDeTrajetorias(desc) {
@@ -770,7 +902,7 @@ function picoDe(sinal) {
   return pico;
 }
 
-/** desc: { modo, vertices, timbre, quant, semente, t0, t1, nGliss, f }.
+/** desc: { modo, vertices, timbre, quant, semente, t0, t1, nGliss, suavidadeBordaMs, f }.
  *  fonte: { dados, sr, analise } quando o grão vem de um arquivo.
  *  Devolve { dados: Float32Array, omitidos, itens, pico }. */
 export function renderizarContinuo(desc, sr, fonte = null) {
@@ -782,6 +914,8 @@ export function renderizarContinuo(desc, sr, fonte = null) {
   let res;
   if (desc.modo === 'nota') {
     res = renderNotaGranular(desc, sr, n, fonte);
+  } else if (desc.modo === 'esculpido') {
+    res = renderEsculpido(desc, sr, n, poly);
   } else if (desc.modo === 'gliss') {
     if (desc.timbre.tipo === 'ruido') res = renderRuido(desc, sr, n, faixasDoGliss(desc, poly));
     else if (desc.timbre.tipo === 'granular') res = renderGlissGranular(desc, sr, n, poly, fonte);
@@ -792,7 +926,7 @@ export function renderizarContinuo(desc, sr, fonte = null) {
     res = renderGranular(desc, sr, n, poly, lMin, lMax, fonte);
   } else res = renderCluster(desc, sr, n, poly, lMin, lMax);
 
-  // Máscara do polígono: sempre no som contínuo com arquivo; em todos os
+  // Máscara do polígono: sempre na massa sonora com arquivo; em todos os
   // tipos quando a transposição está desligada.
   const soFiltro = somenteFiltro(desc.timbre, fonte);
   let picoAntesDoFiltro = null;

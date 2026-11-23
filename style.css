@@ -1,5 +1,5 @@
 /* Polifonia Eletroacústica — Copyright (C) 2026 Rogério Tavares Constante
-   Licença GPL-3.0 ou posterior (ver LICENSE). */
+   Licença GPL-3.0 ou posterior. */
 
 * { box-sizing: border-box; }
 :root { --calha: 52px; }
@@ -101,6 +101,12 @@ body { display: flex; height: 100vh; overflow: hidden; }
 }
 #listaCamadas li:hover { background: #3a3a3a; }
 #listaCamadas li.sel { background: #4a7fb5; color: #fff; }
+#listaCamadas li.muda { color: #8a8a8a; font-style: italic; }
+#listaCamadas li.muda.sel { color: #e8e8e8; }
+#listaCamadas .rotuloMudo {
+  margin-left: auto; font-size: 9px; font-style: normal; text-transform: uppercase;
+  color: #aaa; border: 1px solid #555; border-radius: 3px; padding: 0 4px;
+}
 #listaCamadas .cor { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #555; flex-shrink: 0; }
 
 .legenda #legendaItens { font-size: 11px; color: #bbb; }
@@ -226,6 +232,36 @@ body { display: flex; height: 100vh; overflow: hidden; }
   border-radius: 3px; padding: 2px 6px; cursor: pointer; font-size: 10px;
 }
 .relacaoRemover:hover { background: #4a3a3a; }
+
+/* Relação harmônica */
+.harmModo {
+  flex: 1; min-width: 0; background: #2a2a2a; color: #ddd;
+  border: 1px solid #4a4a4a; border-radius: 3px; font-size: 10px; padding: 1px 2px;
+}
+.harmDetalhes {
+  margin-top: 6px; padding: 6px; background: #262626;
+  border: 1px solid #3a3a3a; border-radius: 4px; cursor: default;
+}
+.harmTitulo { color: #9a9a9a; font-size: 10px; margin: 6px 0 3px; }
+.harmTitulo:first-child { margin-top: 0; }
+.harmGrade { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+.harmIntervalo {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 2px 0; border-radius: 3px; cursor: pointer; font-size: 9px; line-height: 1.2;
+  color: #fff; border: 1px solid transparent;
+}
+.harmIntervalo b { font-size: 11px; }
+.harmIntervalo.desejavel { background: #2f7a3d; border-color: #3f9a50; }
+.harmIntervalo.indesejavel { background: #8a2f2f; border-color: #aa4040; }
+.harmIntervalo:hover { filter: brightness(1.15); }
+.harmLinhaNum { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 10px; color: #aaa; }
+.harmLinhaNum input {
+  width: 44px; background: #2a2a2a; color: #ddd; border: 1px solid #4a4a4a;
+  border-radius: 3px; font-size: 10px; padding: 1px 3px;
+}
+.harmChecks { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; }
+.harmCheck { font-size: 10px; color: #ccc; display: flex; align-items: center; gap: 3px; cursor: pointer; }
+.harmCheck input { margin: 0; }
 
 .dialogo {
   position: fixed; inset: 0; background: rgba(0,0,0,0.55);

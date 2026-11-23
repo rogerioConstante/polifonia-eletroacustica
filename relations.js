@@ -1,5 +1,5 @@
 // ============================================================
-// relations.js — Relações (ritmo, direção, intervalar)
+// relations.js — Relações (ritmo, direção, intervalar, harmônica → harmonia.js)
 // Polifonia Eletroacústica — Copyright (C) 2026 Rogério Tavares Constante
 // Licença GPL-3.0 ou posterior (ver LICENSE).
 // ============================================================
@@ -8,6 +8,7 @@ import {
   faixaVerticalEm, intervalosVerticaisEm,
   ajustarAoPoligono, quantizar, hzParaMidi, midiParaHz,
 } from './audio.js';
+import { aplicarHarmonico } from './harmonia.js';
 
 function prng(semente) {
   let a = (semente >>> 0) || 1;
@@ -93,6 +94,14 @@ export function aplicarRelacoes(eventosPorCamada, relacoes, camadasPorId) {
         }
       }
       ativos = ativos.filter(e => e._ativo !== false);
+
+      // Relação harmônica: só entre camadas do tipo Nota; aplicada por
+      // último, sobre as alturas já fixadas no polígono.
+      const camRef = camadasPorId.get(rel.camadaReferencia);
+      if (rel.harmonico && camRef && camRef.tipoObjeto === 'nota' && camDep.tipoObjeto === 'nota') {
+        const randH = prng((camDep.semente ^ 0x48A12C3D) >>> 0);
+        res.harmonico = aplicarHarmonico(ativos, refEvs, rel.harmonico, randH, camDep, camRef);
+      }
       eventosPorCamada.set(depId, ativos);
       res.ajustes = ajustes;
       atingidos.set(depId + ':' + rel.id, res);

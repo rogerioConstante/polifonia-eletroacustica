@@ -23,7 +23,10 @@ export function corAleatoria() {
 }
 
 /** Tipos de objeto válidos (natureza temporal do polígono). */
-export const TIPOS_OBJETO = ['nota', 'gliss', 'continuo'];
+export const TIPOS_OBJETO = ['nota', 'gliss', 'continuo', 'esculpido'];
+
+/** Timbres aceitos pelo Espectro esculpido. */
+export const TIMBRES_ESCULPIDO = ['aditiva', 'fm'];
 
 /** Tipos de síntese/timbre válidos. */
 export const TIPOS_TIMBRE = ['sine', 'aditiva', 'fm', 'granular', 'ruido'];
@@ -32,8 +35,37 @@ export const TIPOS_TIMBRE = ['sine', 'aditiva', 'fm', 'granular', 'ruido'];
 export function timbrePadrao(tipo) {
   switch (tipo) {
     case 'sine':     return { tipo: 'sine' };
-    case 'aditiva':  return { tipo: 'aditiva', nHarm: 6, inclinacao: 1.5 };
-    case 'fm':       return { tipo: 'fm', razao: 2, indice: 3 };
+    case 'aditiva':
+      return {
+        tipo: 'aditiva', nHarm: 6, inclinacao: 1.5,
+        // Campos abaixo: usados só no Espectro esculpido.
+        original: true,       // série harmônica a partir da fundamental f1
+        // f1: automático = freq. mínima do polígono; manual = fundOrig (Hz)
+        fundOrigAuto: true,
+        fundOrig: null,
+        nivel: 100,           // %
+        espelho: false,       // forma espelhada a partir da fundamental f2
+        // f2: automático = freq. máxima do polígono; manual = fundEsp (Hz)
+        fundEspAuto: true,
+        fundEsp: null,
+        // 'intervalos' (A): f2/h · 'hz' (B): f2 − (h−1)·f1
+        tipoEspelho: 'intervalos',
+        nHarmEsp: 6,
+        inclinacaoEsp: 1.5,
+        nivelEsp: 100,        // %
+      };
+    case 'fm':
+      return {
+        tipo: 'fm', razao: 2, indice: 3,
+        // Espectro esculpido. Frequência de referência: automática =
+        // média aritmética entre as freq. mínima e máxima do polígono;
+        // manual = portadora (Hz). Ela é a própria portadora
+        // (referencia 'portadora') ou o centroide do espectro
+        // (referencia 'centro'), e então a portadora é calculada.
+        referencia: 'centro',
+        portadoraAuto: true,
+        portadora: null,
+      };
     case 'granular':
       return {
         tipo: 'granular',
@@ -41,7 +73,7 @@ export function timbrePadrao(tipo) {
         suavizacaoEnv: 50,
         aleatoriedadeGrao: 0,
         sobreposicao: 10,
-        // Som contínuo: grãos/s por oitava. Glissando: grãos/s por trajetória.
+        // Massa sonora: grãos/s por oitava. Glissando: grãos/s por trajetória.
         densidadeGraos: 100,
         // Material do grão: 'senoide' | 'arquivo' (nome em audios/).
         material: 'senoide',
@@ -94,7 +126,7 @@ export function criarCamada(vertices = []) {
     vertices,
     cor: corAleatoria(),
     padraoPreenchimento: 'hachura',
-    // tipoObjeto: 'nota' | 'gliss' | 'continuo'
+    // tipoObjeto: 'nota' | 'gliss' | 'continuo' (Massa sonora) | 'esculpido'
     tipoObjeto: 'nota',
     timbre: timbrePadrao('sine'),
     envelope: envelopePadrao(),
@@ -109,6 +141,8 @@ export function criarCamada(vertices = []) {
     aleatoriedadeDuracao: 0,
     // Glissando: quantidade de trajetórias simultâneas (2..100).
     densidadeGliss: 24,
+    // Espectro esculpido: ataque e release dos parciais na borda (ms).
+    suavidadeBordaMs: 150,
     padraoRitmico: [1, 0, 1, 1],
     semente: Math.floor(Math.random() * 100000),
     quantizacaoAltura: { modo: 'livre' },  // 'livre' | 'semitons' | 'conjunto' | 'serie'
@@ -158,6 +192,76 @@ export function extensaoTemporal(cam) {
   return { t0: Math.max(0, t0), t1: Math.max(0, t1) };
 }
 
+// ------------------------------------------------------------
+// Relação harmônica (Nota ↔ Nota) — ver harmonia.js
+// ------------------------------------------------------------
+
+/** Modos da relação harmônica. */
+export const MODOS_HARMONICO = ['livre', 'simultaneos', 'tratadas', 'consonantes'];
+
+/** Classes desejáveis padrão: as consonâncias do "Tratamentos de Dissonância". */
+export const DESEJAVEIS_PADRAO = [0, 3, 4, 7, 8, 9];
+
+/**
+ * Tratamentos de dissonância (mesmos nomes e regras do programa
+ * "Tratamentos de Dissonância"). tipo: 'D' = tempo fraco (a dependente
+ * ataca sobre nota sustentada da referência), 'S' = acentuada (ataques
+ * simultâneos), 'R' = ligadura (a referência ataca sobre nota sustentada
+ * da dependente).
+ */
+export const TRATAMENTOS_HARMONICOS = [
+  { id: 'passagem',          nome: 'Nota de passagem',              sigla: 'NP',   tipo: 'D' },
+  { id: 'bordadura',         nome: 'Bordadura',                     sigla: 'B',    tipo: 'D' },
+  { id: 'grupoPassagem',     nome: 'Grupo de notas de passagem',    sigla: 'GNP',  tipo: 'D' },
+  { id: 'bordaduraDupla',    nome: 'Bordadura dupla',               sigla: 'BD',   tipo: 'D' },
+  { id: 'cambiata',          nome: 'Cambiata',                      sigla: 'Camb', tipo: 'D' },
+  { id: 'escapada',          nome: 'Escapada',                      sigla: 'Esc',  tipo: 'D' },
+  { id: 'antecipacao',       nome: 'Antecipação',                   sigla: 'Ant',  tipo: 'D' },
+  { id: 'passagemAcentuada', nome: 'Nota de passagem acentuada',    sigla: 'NPA',  tipo: 'S' },
+  { id: 'bordaduraAcentuada',nome: 'Bordadura acentuada',           sigla: 'BA',   tipo: 'S' },
+  { id: 'apojatura',         nome: 'Apojatura',                     sigla: 'Apoj', tipo: 'S' },
+  { id: 'suspensao',         nome: 'Suspensão',                     sigla: 'Susp', tipo: 'R' },
+  { id: 'retardo',           nome: 'Retardo',                       sigla: 'Ret',  tipo: 'R' },
+  { id: 'suspensaoInterrompida', nome: 'Suspensão com resolução interrompida', sigla: 'Sri', tipo: 'R' },
+  { id: 'retardoInterrompido',   nome: 'Retardo com resolução interrompida',   sigla: 'Rri', tipo: 'R' },
+];
+
+export function harmonicoPadrao() {
+  const tratamentos = {};
+  for (const t of TRATAMENTOS_HARMONICOS) tratamentos[t.id] = true;
+  return {
+    modo: 'livre',
+    rigor: 100,                       // % das violações que são corrigidas
+    desejaveis: DESEJAVEIS_PADRAO.slice(),
+    toleranciaCents: 20,              // arredondamento microtonal
+    toleranciaAtaqueMs: 5,            // ataques "simultâneos"
+    tratamentos,
+    // Restrições extras (valem em qualquer modo).
+    paralelas: false,                 // 5ªs/8ªs paralelas
+    ocultas: false,                   // 5ªs/8ªs ocultas (diretas)
+    cruzamento: false,                // cruzamento de vozes
+  };
+}
+
+export function normalizarHarmonico(h) {
+  if (!h || typeof h !== 'object') return null;
+  const base = harmonicoPadrao();
+  const out = { ...base, ...h };
+  if (!MODOS_HARMONICO.includes(out.modo)) out.modo = 'livre';
+  out.rigor = Math.max(0, Math.min(100, Math.round(+out.rigor)));
+  if (!Number.isFinite(out.rigor)) out.rigor = 100;
+  out.desejaveis = Array.isArray(h.desejaveis)
+    ? [...new Set(h.desejaveis.map(x => ((Math.round(+x) % 12) + 12) % 12))].sort((a, b) => a - b)
+    : base.desejaveis;
+  out.toleranciaCents = Math.max(0, Math.min(50, +out.toleranciaCents || 0));
+  out.toleranciaAtaqueMs = Math.max(0, Math.min(200, +out.toleranciaAtaqueMs || 0));
+  out.tratamentos = { ...base.tratamentos, ...(h.tratamentos || {}) };
+  out.paralelas = !!out.paralelas;
+  out.ocultas = !!out.ocultas;
+  out.cruzamento = !!out.cruzamento;
+  return out;
+}
+
 export function criarRelacao(camadaReferencia, camadasDependentes) {
   return {
     id: uid(),
@@ -166,6 +270,7 @@ export function criarRelacao(camadaReferencia, camadasDependentes) {
     ritmo: null,
     direcao: null,
     intervalar: null,
+    harmonico: null,   // null = inativa; objeto = ver harmonicoPadrao()
     parametros: { compararPorClasse: false, maxTentativas: 8 },
   };
 }
@@ -242,7 +347,9 @@ export function migrarProjeto(p) {
   novo.duracaoTotal = typeof p.duracaoTotal === 'number' ? p.duracaoTotal : 30;
   novo.reverbTempo  = typeof p.reverbTempo  === 'number' ? p.reverbTempo  : 2.0;
   novo.camadas = Array.isArray(p.camadas) ? p.camadas.map(migrarCamada) : [];
-  novo.relacoes = Array.isArray(p.relacoes) ? p.relacoes : [];
+  novo.relacoes = Array.isArray(p.relacoes)
+    ? p.relacoes.map(r => ({ ...r, harmonico: normalizarHarmonico(r.harmonico) }))
+    : [];
   return novo;
 }
 
@@ -254,7 +361,7 @@ function migrarCamada(c) {
                    'pulso','densidadeRitmica','padraoRitmico','semente',
                    'mudo','solo','origemSlots',
                    'multiplicadorDuracao','aleatoriedadeDuracao',
-                   'densidadeGliss']) {
+                   'densidadeGliss', 'suavidadeBordaMs']) {
     if (c[k] !== undefined) base[k] = c[k];
   }
 
@@ -271,7 +378,7 @@ function migrarCamada(c) {
     base.timbre = { ...timbrePadrao('ruido'),
                     ...(c.timbre && typeof c.timbre === 'object' ? c.timbre : {}) };
     base.timbre.tipo = 'ruido';
-  } else if (tipoAntigo === 'nota' || tipoAntigo === 'gliss' || tipoAntigo === 'continuo') {
+  } else if (TIPOS_OBJETO.includes(tipoAntigo)) {
     base.tipoObjeto = tipoAntigo;
   } else {
     base.tipoObjeto = 'nota';
@@ -285,6 +392,15 @@ function migrarCamada(c) {
     } else {
       base.timbre = { ...base.timbre, ...c.timbre };
     }
+  }
+
+  // FM salva antes da opção de referência: mantém a portadora (soa igual).
+  if (base.timbre.tipo === 'fm' && c.timbre && c.timbre.referencia === undefined) {
+    base.timbre.referencia = 'portadora';
+  }
+
+  if (base.tipoObjeto === 'esculpido' && !TIMBRES_ESCULPIDO.includes(base.timbre.tipo)) {
+    base.timbre = timbrePadrao('aditiva');
   }
 
   if (c.envelope && typeof c.envelope === 'object') {

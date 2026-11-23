@@ -76,9 +76,17 @@
           <select id="cTipo">
             <option value="nota">Nota / pontual</option>
             <option value="gliss">Glissando / trajetória</option>
-            <option value="continuo">Som contínuo</option>
+            <option value="continuo">Massa sonora</option>
+            <option value="esculpido">Espectro esculpido</option>
           </select>
         </label>
+        <div id="blocoEsculpido" style="display:none">
+          <label title="Tempo de ataque e de release de cada parcial ao entrar e sair do polígono; as rampas ficam por dentro da área">Suavidade da borda
+            <input type="number" id="cSuavBorda" min="0" max="2000" step="10" value="150">
+            <span>ms</span>
+          </label>
+          <div class="dica">Som base estático (Aditiva ou FM) filtrado pela forma do polígono.</div>
+        </div>
         <div id="blocoGliss" style="display:none">
           <label title="Quantidade de trajetórias; com 2, soam apenas as bordas">Densidade (glissandos)
             <input type="number" id="cNGliss" min="2" max="100" step="1" value="24">

@@ -8,8 +8,10 @@ import {
   estado, pushUndo, undo, redo, criarCamada, camadaPorId,
   camadaSelecionada, estaSelecionada, uid, timbrePadrao,
   pontoAutomacao, criarRelacaoDaSelecao, removerRelacao,
-  normalizarEnvelope, extensaoTemporal,
+  normalizarEnvelope, extensaoTemporal, TIMBRES_ESCULPIDO,
+  harmonicoPadrao, TRATAMENTOS_HARMONICOS,
 } from './model.js';
+import { resumoHarmonico } from './harmonia.js';
 import {
   initView, marcarRender, tamanhoCanvas, tParaX, xParaT,
   fParaY, yParaF, midiParaHz, hzParaMidi, estadoAutomacao,
@@ -25,6 +27,7 @@ import {
 import { exportarWAV } from './export.js';
 import { parseSerie, resumoSerie } from './serie.js';
 import { listarArquivos, urlArquivo } from './arquivos.js';
+import { portadoraEsculpido } from './continuo.js';
 
 let canvas;
 
@@ -397,8 +400,12 @@ function fecharPoligono() {
   atualizarPainel(); marcarRender();
 }
 function camadaNoPonto(t, f) {
+  // Mesma ordem do desenho: as ativas ficam por cima das mudas.
   const cams = [...estado.projeto.camadas].reverse();
-  for (const cam of cams) if (cam.vertices.length >= 3 && pontoEmPoligono(t, f, cam.vertices)) return cam;
+  const muda = (cam) => cam.mudo && !cam.solo;
+  for (const grupo of [cams.filter(c => !muda(c)), cams.filter(muda)]) {
+    for (const cam of grupo) if (cam.vertices.length >= 3 && pontoEmPoligono(t, f, cam.vertices)) return cam;
+  }
   return null;
 }
 function pontoEmPoligono(t, f, verts) {
@@ -514,9 +521,17 @@ function ligarPainelCamada() {
     cNome:   (c, el) => { c.nome = el.value; },
     cCor:    (c, el) => { c.cor = el.value; },
     cPadrao: (c, el) => { c.padraoPreenchimento = el.value; },
-    cTipo:   (c, el) => { c.tipoObjeto = el.value; },
+    cTipo:   (c, el) => {
+      c.tipoObjeto = el.value;
+      // Espectro esculpido aceita só Aditiva e FM.
+      if (c.tipoObjeto === 'esculpido' &&
+          !TIMBRES_ESCULPIDO.includes(c.timbre && c.timbre.tipo)) {
+        c.timbre = timbrePadrao('aditiva');
+      }
+    },
     cVol:    (c, el) => { c.volume = +el.value; },
     cNGliss: (c, el) => { c.densidadeGliss = Math.max(2, Math.min(100, Math.round(+el.value) || 2)); },
+    cSuavBorda: (c, el) => { c.suavidadeBordaMs = Math.max(0, Math.min(2000, +el.value || 0)); },
     cDens:   (c, el) => { c.densidadeRitmica = +el.value; },
     cSemente:(c, el) => { c.semente = +el.value; },
     cMudo:   (c, el) => { c.mudo = el.checked; },
@@ -662,12 +677,33 @@ function renderizarTimbre(cam) {
   if (t.tipo === 'sine') {
     const d = document.createElement('div'); d.className = 'dica';
     d.textContent = 'Sem parâmetros.'; box.appendChild(d);
+  } else if (t.tipo === 'aditiva' && cam.tipoObjeto === 'esculpido') {
+    renderizarAditivaEsculpida(box, cam, t, campo);
   } else if (t.tipo === 'aditiva') {
     campo('nHarm', 'Harmônicos', 1, 32, 1, t.nHarm ?? 6);
     campo('inclinacao', 'Inclinação', 0.1, 5, 0.1, t.inclinacao ?? 1.5);
   } else if (t.tipo === 'fm') {
+    let atualizarFreq = null;
+    if (cam.tipoObjeto === 'esculpido') {
+      const { fMin, fMax } = faixaDoPoligono(cam);
+      const centro = t.referencia === 'centro';
+      seletorReferenciaFM(box, cam, t);
+      atualizarFreq = campoFrequencia(box, t, 'portadoraAuto', 'portadora',
+        centro ? 'Centro do espectro' : 'Portadora', (fMin + fMax) / 2, fMin, fMax,
+        centro ? (f) => {
+          // Informativo: a taxa real é a do contexto de áudio.
+          const fc = portadoraEsculpido(t, f, motor.ctx ? motor.ctx.sampleRate : 48000);
+          return `portadora resultante: ${fc.toFixed(2)} Hz (${nomeNota(fc)})`;
+        } : null);
+    }
     campo('razao', 'Razão', 0.1, 10, 0.1, t.razao ?? 2);
     campo('indice', 'Índice', 0, 20, 0.1, t.indice ?? 3);
+    if (atualizarFreq) {  // razão e índice mudam a portadora resultante
+      for (const id of ['razao', 'indice']) {
+        const el = box.querySelector('#' + id);
+        if (el) el.addEventListener('change', atualizarFreq);
+      }
+    }
   } else if (t.tipo === 'granular') {
     renderizarMaterial(box, cam, t, campo);
     campo('duracaoGraoMs',   'Duração do grão', 10, 100, 1,   t.duracaoGraoMs   ?? 30, 'ms');
@@ -690,6 +726,174 @@ function renderizarTimbre(cam) {
       campo('q', 'Q do filtro', 0.1, 30, 0.1, t.q ?? 4);
     }
   }
+}
+
+/** Aditiva do Espectro esculpido: forma original e forma espelhada,
+ *  cada uma com seus parâmetros; pelo menos uma fica ligada. */
+function renderizarAditivaEsculpida(box, cam, t, campo) {
+  const { fMin, fMax } = faixaDoPoligono(cam);
+  const caixas = {};
+  function titulo(chave, rotulo, ligadoPadrao) {
+    const l = document.createElement('label');
+    const inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.id = 'cAdit_' + chave;
+    inp.checked = t[chave] ?? ligadoPadrao;
+    const b = document.createElement('b');
+    b.textContent = ' ' + rotulo;
+    l.appendChild(inp); l.appendChild(b);
+    box.appendChild(l);
+    caixas[chave] = inp;
+    inp.addEventListener('change', () => {
+      const cam2 = camadaSelecionada(); if (!cam2) return;
+      const outra = caixas[chave === 'original' ? 'espelho' : 'original'];
+      if (!inp.checked && outra && !outra.checked) {  // não deixa as duas desligadas
+        inp.checked = true;
+        return;
+      }
+      pushUndo();
+      cam2.timbre[chave] = inp.checked;
+      marcarRender();
+    });
+  }
+
+  titulo('original', 'Original', true);
+  campoFrequencia(box, t, 'fundOrigAuto', 'fundOrig', 'Fundamental', fMin, fMin, fMax);
+  campo('nHarm', 'Harmônicos', 1, 256, 1, t.nHarm ?? 6);
+  campo('inclinacao', 'Inclinação', 0.1, 5, 0.1, t.inclinacao ?? 1.5);
+  campo('nivel', 'Nível', 0, 100, 1, t.nivel ?? 100, '%');
+
+  titulo('espelho', 'Espelho', false);
+  campoFrequencia(box, t, 'fundEspAuto', 'fundEsp', 'Fundamental', fMax, fMin, fMax);
+  const l = document.createElement('label');
+  l.textContent = 'Espelhamento ';
+  const sel = document.createElement('select');
+  sel.id = 'cTipoEspelho';
+  for (const [v, txt] of [['intervalos', 'A · intervalos (f2/h)'],
+                          ['hz', 'B · Hz (f2 − (h−1)·f1)']]) {
+    const op = document.createElement('option');
+    op.value = v; op.textContent = txt; sel.appendChild(op);
+  }
+  sel.value = t.tipoEspelho === 'hz' ? 'hz' : 'intervalos';
+  sel.addEventListener('pointerdown', () => { if (camadaSelecionada()) pushUndo(); });
+  sel.addEventListener('change', () => {
+    const cam2 = camadaSelecionada(); if (!cam2) return;
+    cam2.timbre.tipoEspelho = sel.value;
+    marcarRender();
+  });
+  l.appendChild(sel);
+  box.appendChild(l);
+  campo('nHarmEsp', 'Harmônicos', 1, 256, 1, t.nHarmEsp ?? 6);
+  campo('inclinacaoEsp', 'Inclinação', 0.1, 5, 0.1, t.inclinacaoEsp ?? 1.5);
+  campo('nivelEsp', 'Nível', 0, 100, 1, t.nivelEsp ?? 100, '%');
+}
+
+/** Frequências mínima e máxima dos vértices do polígono. */
+function faixaDoPoligono(cam) {
+  const fs = (cam.vertices || []).map(v => v.f).filter(f => f > 0);
+  if (!fs.length) return { fMin: 110, fMax: 880 };
+  return { fMin: Math.min(...fs), fMax: Math.max(...fs) };
+}
+
+/** Nome da nota mais próxima, com desvio em cents (ex.: "A2 +12 c"). */
+function nomeNota(f) {
+  if (!(f > 0)) return '';
+  const nomes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const midi = hzParaMidi(f);
+  const m = Math.round(midi);
+  const c = Math.round((midi - m) * 100);
+  const desvio = c === 0 ? '' : ` ${c > 0 ? '+' : '−'}${Math.abs(c)} c`;
+  return nomes[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1) + desvio;
+}
+
+/** Frequência automática (do polígono) ou manual (Hz), com nome da nota.
+ *  Ao passar para manual, o campo começa com o valor automático atual. */
+/** Seletor da referência da FM no espectro esculpido. */
+function seletorReferenciaFM(box, cam, t) {
+  const l = document.createElement('label');
+  l.textContent = 'Referência ';
+  const sel = document.createElement('select');
+  sel.id = 'cReferenciaFM';
+  for (const [v, txt] of [['centro', 'Centro do espectro'], ['portadora', 'Portadora']]) {
+    const op = document.createElement('option');
+    op.value = v; op.textContent = txt; sel.appendChild(op);
+  }
+  sel.value = t.referencia === 'centro' ? 'centro' : 'portadora';
+  sel.title = 'Centro do espectro: o valor em Hz é o centroide das bandas ' +
+    '(média ponderada pelas amplitudes), e a portadora é calculada. ' +
+    'Portadora: o valor em Hz é a própria portadora.';
+  sel.addEventListener('pointerdown', () => { if (camadaSelecionada()) pushUndo(); });
+  sel.addEventListener('change', () => {
+    const cam2 = camadaSelecionada(); if (!cam2) return;
+    cam2.timbre.referencia = sel.value;
+    renderizarTimbre(cam2);
+  });
+  l.appendChild(sel);
+  box.appendChild(l);
+}
+
+function campoFrequencia(box, t, chaveAuto, chaveHz, rotulo, valorAuto, fMin, fMax,
+                         infoExtra = null) {
+  const auto = t[chaveAuto] !== false || !(t[chaveHz] > 0);
+  const l = document.createElement('label');
+  l.textContent = rotulo + ' ';
+  const inp = document.createElement('input');
+  inp.type = 'number';
+  inp.min = 1; inp.max = 20000; inp.step = 0.01;
+  inp.disabled = auto;
+  const valorAtual = () => (auto ? valorAuto : t[chaveHz]);
+  inp.value = (+valorAtual()).toFixed(2);
+  const hz = document.createElement('span');
+  hz.textContent = 'Hz';
+  l.appendChild(inp); l.appendChild(hz);
+  box.appendChild(l);
+
+  const linha = document.createElement('label');
+  const chk = document.createElement('input');
+  chk.type = 'checkbox';
+  chk.checked = auto;
+  linha.appendChild(chk);
+  linha.appendChild(document.createTextNode(' Automático (do polígono)'));
+  box.appendChild(linha);
+
+  const info = document.createElement('div');
+  info.className = 'dica';
+  box.appendChild(info);
+  function atualizarInfo() {
+    const f = +inp.value;
+    let txt = nomeNota(f);
+    if (f > 0 && (f < fMin * 0.999 || f > fMax * 1.001)) {
+      txt += ' · fora da faixa do polígono: cortada pelo filtro';
+    }
+    if (infoExtra && f > 0) txt += ' · ' + infoExtra(f);
+    info.textContent = txt;
+  }
+  atualizarInfo();
+
+  chk.addEventListener('change', () => {
+    const cam2 = camadaSelecionada(); if (!cam2) return;
+    pushUndo();
+    if (chk.checked) {
+      cam2.timbre[chaveAuto] = true;
+      inp.value = (+valorAuto).toFixed(2);
+    } else {
+      cam2.timbre[chaveAuto] = false;
+      cam2.timbre[chaveHz] = Math.round(+inp.value * 100) / 100;
+    }
+    inp.disabled = chk.checked;
+    atualizarInfo();
+  });
+  inp.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
+  inp.addEventListener('input', atualizarInfo);
+  inp.addEventListener('change', () => {
+    const cam2 = camadaSelecionada(); if (!cam2) return;
+    const f = Math.max(1, Math.min(20000, +inp.value || 0));
+    inp.value = f.toFixed(2);
+    cam2.timbre[chaveAuto] = false;
+    cam2.timbre[chaveHz] = f;
+    atualizarInfo();
+  });
+  return atualizarInfo;
 }
 
 function renderizarMaterial(box, cam, t, campo) {
@@ -1041,14 +1245,18 @@ export function atualizarPainel() {
     const modo = cam.quantizacaoAltura.modo || 'livre';
     const continuo = cam.tipoObjeto === 'continuo';
     const gliss = cam.tipoObjeto === 'gliss';
-    // Ritmo e ADSR valem só para Nota. No som contínuo a série fica
-    // indisponível; no glissando, toda a quantização. Os dados ficam
-    // guardados e voltam se o tipo de objeto mudar.
-    document.getElementById('blocoRitmo').style.display = (continuo || gliss) ? 'none' : 'block';
-    document.getElementById('blocoEnvelope').style.display = (continuo || gliss) ? 'none' : 'block';
-    document.getElementById('blocoAltura').style.display = gliss ? 'none' : 'block';
+    const esculpido = cam.tipoObjeto === 'esculpido';
+    // Ritmo e ADSR valem só para Nota. Na massa sonora a série fica
+    // indisponível; no glissando e no espectro esculpido, toda a
+    // quantização. Os dados ficam guardados e voltam se o tipo de
+    // objeto mudar.
+    document.getElementById('blocoRitmo').style.display = (continuo || gliss || esculpido) ? 'none' : 'block';
+    document.getElementById('blocoEnvelope').style.display = (continuo || gliss || esculpido) ? 'none' : 'block';
+    document.getElementById('blocoAltura').style.display = (gliss || esculpido) ? 'none' : 'block';
     document.getElementById('blocoGliss').style.display = gliss ? 'block' : 'none';
+    document.getElementById('blocoEsculpido').style.display = esculpido ? 'block' : 'none';
     document.getElementById('cNGliss').value = cam.densidadeGliss ?? 24;
+    document.getElementById('cSuavBorda').value = cam.suavidadeBordaMs ?? 150;
     document.getElementById('cQuantSerie').disabled = continuo;
     const modoVisivel = (continuo && modo === 'serie') ? 'livre' : modo;
     document.getElementById('cQuant').value = modoVisivel;
@@ -1088,7 +1296,11 @@ export function atualizarPainel() {
       atualizarResumosSerie(cam);
     }
 
-    document.getElementById('cTimbre').value = (cam.timbre && cam.timbre.tipo) || 'sine';
+    const selTimbre = document.getElementById('cTimbre');
+    for (const op of selTimbre.options) {
+      op.disabled = esculpido && !TIMBRES_ESCULPIDO.includes(op.value);
+    }
+    selTimbre.value = (cam.timbre && cam.timbre.tipo) || 'sine';
     renderizarTimbre(cam);
     atualizarResumoRitmo();
   }
@@ -1111,7 +1323,7 @@ function atualizarAvisoQuant(cam) {
     if (cam.timbre && cam.timbre.tipo === 'ruido') {
       txt = 'O ruído preenche toda a faixa: a quantização não se aplica.';
     } else if (cam.quantizacaoAltura.modo === 'serie') {
-      txt = 'Série indisponível no som contínuo: soa como Livre.';
+      txt = 'Série indisponível na massa sonora: soa como Livre.';
     }
   }
   el.textContent = txt;
@@ -1141,8 +1353,11 @@ function atualizarLista() {
   ul.innerHTML = '';
   for (const cam of estado.projeto.camadas) {
     const li = document.createElement('li');
-    li.className = estaSelecionada(cam.id) ? 'sel' : '';
-    li.innerHTML = `<span class="cor" style="background:${cam.cor}"></span><span>${cam.nome}</span>`;
+    const muda = cam.mudo && !cam.solo;
+    li.className = (estaSelecionada(cam.id) ? 'sel' : '') + (muda ? ' muda' : '');
+    li.title = muda ? 'Camada muda — selecione e desmarque "Mudo" para reativar' : '';
+    li.innerHTML = `<span class="cor" style="background:${muda ? '#c8c8c8' : cam.cor}"></span>` +
+      `<span>${cam.nome}</span>` + (muda ? '<span class="rotuloMudo">mudo</span>' : '');
     li.onclick = (e) => {
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
         if (estaSelecionada(cam.id)) estado.selecao = estado.selecao.filter(id => id !== cam.id);
@@ -1166,7 +1381,8 @@ function atualizarListaRelacoes() {
     const li = document.createElement('li');
     li.className = (estado.relacaoSelecionada === r.id) ? 'sel' : '';
     li.onclick = (e) => {
-      if (e.target.closest('input') || e.target.closest('button')) return;
+      if (e.target.closest('input') || e.target.closest('button') ||
+          e.target.closest('select') || e.target.closest('.harmDetalhes')) return;
       estado.relacaoSelecionada = (estado.relacaoSelecionada === r.id) ? null : r.id;
       atualizarListaRelacoes();
     };
@@ -1203,6 +1419,8 @@ function atualizarListaRelacoes() {
       li.appendChild(linha);
     }
 
+    montarLinhaHarmonica(li, r);
+
     const linhaAting = document.createElement('div');
     linhaAting.className = 'relacaoAtingidos';
     const partes = [];
@@ -1213,6 +1431,7 @@ function atualizarListaRelacoes() {
       if (r.ritmo != null) vals.push(`ritmo ${a.ritmo ?? '—'}%`);
       if (r.direcao != null) vals.push(`dir ${a.direcao ?? '—'}%`);
       if (r.intervalar != null) vals.push(`int ${a.intervalar ?? '—'}%`);
+      if (r.harmonico && a.harmonico) vals.push(resumoHarmonico(a.harmonico));
       if (a.ajustes) {
         const { oitava, proxima, descartadas } = a.ajustes;
         const aj = [];
@@ -1237,6 +1456,163 @@ function atualizarListaRelacoes() {
     li.appendChild(btRem);
     ul.appendChild(li);
   }
+}
+
+// -------- Relação harmônica (Nota ↔ Nota) --------
+const NOMES_CLASSES = ['U/8ª', '2ªm', '2ªM', '3ªm', '3ªM', '4ªJ',
+                       'Trít.', '5ªJ', '6ªm', '6ªM', '7ªm', '7ªM'];
+const ROTULOS_MODO = {
+  livre: '1 · Livre',
+  simultaneos: '2 · Simultâneos desejáveis',
+  tratadas: '3 · Dissonâncias tratadas',
+  consonantes: '4 · Tudo consonante',
+};
+
+function relacaoHarmonicaPossivel(r) {
+  const ref = camadaPorId(r.camadaReferencia);
+  if (!ref || ref.tipoObjeto !== 'nota') return false;
+  return r.camadasDependentes.some(id => {
+    const c = camadaPorId(id);
+    return c && c.tipoObjeto === 'nota';
+  });
+}
+
+function alterarHarmonico(r, fn) {
+  pushUndo();
+  fn(r.harmonico);
+  recalcularAtingidos();
+  atualizarListaRelacoes();
+}
+
+function montarLinhaHarmonica(li, r) {
+  if (!relacaoHarmonicaPossivel(r)) return;
+  const h = r.harmonico;
+
+  const linha = document.createElement('div'); linha.className = 'relacaoLinha';
+  const lbl = document.createElement('span'); lbl.className = 'relacaoRotulo'; lbl.textContent = 'Harmônico';
+  linha.appendChild(lbl);
+  const inp = document.createElement('input');
+  inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 1;
+  inp.value = h ? h.rigor : 0; inp.className = 'relacaoRange';
+  inp.title = 'Rigor: % das violações que são corrigidas';
+  inp.disabled = !h;
+  linha.appendChild(inp);
+  const valTxt = document.createElement('span'); valTxt.className = 'relacaoValor';
+  valTxt.textContent = h ? h.rigor + '%' : 'inativa';
+  linha.appendChild(valTxt);
+  const bt = document.createElement('button');
+  bt.className = 'relacaoToggle'; bt.textContent = h ? '✓' : '—';
+  bt.onclick = (ev) => {
+    ev.stopPropagation(); pushUndo();
+    r.harmonico = r.harmonico ? null : harmonicoPadrao();
+    if (r.harmonico) estado.relacaoSelecionada = r.id;
+    recalcularAtingidos(); atualizarListaRelacoes();
+  };
+  linha.appendChild(bt);
+  inp.oninput = () => { valTxt.textContent = inp.value + '%'; };
+  inp.onchange = () => alterarHarmonico(r, hh => { hh.rigor = Math.round(+inp.value); });
+  li.appendChild(linha);
+  if (!h) return;
+
+  const linhaModo = document.createElement('div'); linhaModo.className = 'relacaoLinha';
+  const lblM = document.createElement('span'); lblM.className = 'relacaoRotulo'; lblM.textContent = 'Modo';
+  linhaModo.appendChild(lblM);
+  const sel = document.createElement('select'); sel.className = 'harmModo';
+  for (const [v, txt] of Object.entries(ROTULOS_MODO)) {
+    const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o);
+  }
+  sel.value = h.modo;
+  sel.onchange = () => alterarHarmonico(r, hh => { hh.modo = sel.value; });
+  linhaModo.appendChild(sel);
+  li.appendChild(linhaModo);
+
+  // Detalhes: só com a relação selecionada.
+  if (estado.relacaoSelecionada !== r.id) return;
+  const det = document.createElement('div'); det.className = 'harmDetalhes';
+  det.onclick = (ev) => ev.stopPropagation();
+
+  const tit = document.createElement('div'); tit.className = 'harmTitulo';
+  tit.textContent = 'Intervalos (clique: verde = desejável, vermelho = não desejável)';
+  det.appendChild(tit);
+  const grade = document.createElement('div'); grade.className = 'harmGrade';
+  for (let c = 0; c < 12; c++) {
+    const b = document.createElement('button');
+    const des = h.desejaveis.includes(c);
+    b.className = 'harmIntervalo ' + (des ? 'desejavel' : 'indesejavel');
+    b.innerHTML = `<b>${c}</b><span>${NOMES_CLASSES[c]}</span>`;
+    b.title = `${c} semitons (${NOMES_CLASSES[c]}): ${des ? 'desejável' : 'não desejável'}`;
+    b.onclick = (ev) => {
+      ev.stopPropagation();
+      alterarHarmonico(r, hh => {
+        hh.desejaveis = des ? hh.desejaveis.filter(x => x !== c)
+                            : [...hh.desejaveis, c].sort((x, y) => x - y);
+      });
+    };
+    grade.appendChild(b);
+  }
+  det.appendChild(grade);
+
+  const tol = document.createElement('div'); tol.className = 'harmLinhaNum';
+  const campoNum = (rotulo, chave, min, max, titulo) => {
+    const l = document.createElement('label'); l.title = titulo;
+    l.append(rotulo + ' ');
+    const n = document.createElement('input');
+    n.type = 'number'; n.min = min; n.max = max; n.step = 1; n.value = h[chave];
+    n.onchange = () => alterarHarmonico(r, hh => {
+      hh[chave] = Math.max(min, Math.min(max, Math.round(+n.value || 0)));
+    });
+    l.appendChild(n);
+    return l;
+  };
+  tol.appendChild(campoNum('microtom ±¢', 'toleranciaCents', 0, 50,
+    'Desvio máximo (cents) para arredondar ao semitom; acima disso o intervalo é indefinido'));
+  tol.appendChild(campoNum('simultâneo ms', 'toleranciaAtaqueMs', 0, 200,
+    'Diferença máxima entre ataques para serem considerados simultâneos'));
+  det.appendChild(tol);
+
+  const caixa = (rotulo, marcado, onChange, titulo) => {
+    const l = document.createElement('label'); l.className = 'harmCheck';
+    if (titulo) l.title = titulo;
+    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = marcado;
+    c.onchange = () => onChange(c.checked);
+    l.append(c, ' ' + rotulo);
+    return l;
+  };
+
+  if (h.modo === 'tratadas') {
+    const grupos = [
+      ['D', 'Tempo fraco (dependente ataca sobre nota da referência)'],
+      ['S', 'Acentuadas (ataques simultâneos)'],
+      ['R', 'Ligadura (referência ataca sobre nota da dependente)'],
+    ];
+    for (const [tipo, txt] of grupos) {
+      const tt = document.createElement('div'); tt.className = 'harmTitulo'; tt.textContent = txt;
+      det.appendChild(tt);
+      const box = document.createElement('div'); box.className = 'harmChecks';
+      for (const t of TRATAMENTOS_HARMONICOS.filter(x => x.tipo === tipo)) {
+        box.appendChild(caixa(t.nome, !!h.tratamentos[t.id],
+          v => alterarHarmonico(r, hh => { hh.tratamentos = { ...hh.tratamentos, [t.id]: v }; })));
+      }
+      det.appendChild(box);
+    }
+  }
+
+  const tx = document.createElement('div'); tx.className = 'harmTitulo';
+  tx.textContent = 'Restrições extras (valem em qualquer modo)';
+  det.appendChild(tx);
+  const boxX = document.createElement('div'); boxX.className = 'harmChecks';
+  boxX.appendChild(caixa('5ªs/8ªs paralelas', h.paralelas,
+    v => alterarHarmonico(r, hh => { hh.paralelas = v; }),
+    'Proíbe chegar a uma 5ª ou 8ª/uníssono vindo da mesma classe, com as duas vozes em movimento'));
+  boxX.appendChild(caixa('5ªs/8ªs ocultas', h.ocultas,
+    v => alterarHarmonico(r, hh => { hh.ocultas = v; }),
+    'Proíbe chegar a uma 5ª ou 8ª por movimento direto com a voz superior saltando'));
+  boxX.appendChild(caixa('cruzamento de vozes', h.cruzamento,
+    v => alterarHarmonico(r, hh => { hh.cruzamento = v; }),
+    'Mantém a dependente do mesmo lado (acima/abaixo) da referência'));
+  det.appendChild(boxX);
+
+  li.appendChild(det);
 }
 
 function atualizarLegenda() {

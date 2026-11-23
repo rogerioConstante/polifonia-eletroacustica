@@ -14,19 +14,26 @@ Funciona em navegadores modernos, sem instalação.
 
 ## Funcionalidades
 
-- **Tipos de objeto:** notas pontuais, glissandos/trajetórias e som
-  contínuo.
+- **Tipos de objeto:** notas pontuais, glissandos/trajetórias, massa sonora
+  e espectro esculpido.
 - **Ritmo:** pulso, andamento, densidade, padrão rítmico cíclico (1 = ataque,
   0 = pausa), duração e aleatoriedade.
 - **Altura:** livre, por semitons, por conjunto de classes de altura ou por
   série; notação por nome (C3 = dó central, `C#3`, `mib4`), MIDI ou Hz.
 - **Timbre:** senoidal, aditiva, FM, granular, ruído filtrado ou arquivos de
   áudio da pasta `audios/`; envelope ADSR.
-- **Relações entre camadas** (ritmo, direção, intervalar), mudo/solo,
-  dinâmica, pan e reverb por camada.
+- **Relações entre camadas** (ritmo, direção, intervalar e harmônica),
+  mudo/solo (camadas mudas ficam visíveis em cinza), dinâmica, pan e reverb
+  por camada.
 - **Projetos** salvos e abertos em JSON (com salvamento automático no
   navegador) e **exportação em WAV** (16/24 bits, 44,1/48 kHz), da composição
   inteira ou de uma camada.
+- **Relação harmônica** entre camadas de notas, em quatro modos (livre,
+  ataques simultâneos desejáveis, dissonâncias tratadas, tudo consonante),
+  com tabela de intervalos desejáveis, os tratamentos de dissonância do
+  contraponto (nota de passagem, bordadura, cambiata, suspensão, apojatura,
+  escapada, antecipação etc.) e controle opcional de 5ªs/8ªs paralelas e
+  ocultas e de cruzamento de vozes.
 - Desfazer/refazer e atalhos de teclado (`V`, `P`, `Del`, `Ctrl+D`, `Ctrl+Z`,
   `Ctrl+S`, `Ctrl+E`…).
 
