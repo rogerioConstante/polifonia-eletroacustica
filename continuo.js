@@ -61,8 +61,20 @@
 // duas. Em modo manual, valem os valores em Hz do timbre.
 // A extensão do espectro depende só dos parâmetros do timbre.
 //
+// Automação de timbre (desc.auto, ver automacao.js): com curvas de
+// razão/índice (FM), harmônicos/inclinação (Aditiva) ou dos parâmetros
+// do esculpido, o espectro é recalculado a cada quadro de controle
+// (CTRL_AMOSTRAS) e cada componente vira um oscilador de frequência e
+// ganho variáveis. Na FM, as bandas têm fases coerentes (φc + k·φm) e
+// frequência com sinal, então o rebatimento das bandas negativas sai
+// naturalmente. O filtro do polígono vira um "portão" por quadro, com
+// rampas em cosseno por dentro da área. Sem curvas, o cálculo é o de
+// sempre. No granular, os parâmetros são lidos no instante de cada grão.
+//
 // Módulo puro: sem DOM e sem Web Audio. Roda dentro do Worker.
 // ============================================================
+
+import { funcaoTimbre } from './automacao.js';
 
 const ALVO_PICO = 0.7;           // pico do material normalizado
 const FADE_S = 0.005;            // fade das bordas de cada segmento
@@ -395,15 +407,32 @@ function somenteFiltro(timbre, fonte) {
 
 /** Cursor em vaivém, com desvio em uma janela ao redor da posição.
  *  Com 100%, a janela cobre todo o arquivo (posição uniforme). */
-function criarCursor(timbre, fonte, semente) {
+function criarCursor(timbre, fonte, semente, desc = {}) {
   const r = prng((semente ^ 0x9D2C5680) >>> 0);
   const D = fonte.dados.length / fonte.sr;
-  const vel = Math.max(0.01, (timbre.velocidadePercurso ?? 100) / 100);
-  const desvio = Math.min(1, Math.max(0, (timbre.aleatoriedadePosicao ?? 0) / 100));
+  const fVel = funcaoTimbre(desc.auto, 'velocidadePercurso', timbre.velocidadePercurso ?? 100);
+  const fDesvio = funcaoTimbre(desc.auto, 'aleatoriedadePosicao', timbre.aleatoriedadePosicao ?? 0);
+  let percurso;
+  if (desc.auto && desc.auto.velocidadePercurso) {
+    // Velocidade variável: o percurso é a integral da velocidade.
+    const DT = 0.01, tab = [0];
+    percurso = (t) => {
+      const x = Math.max(0, t) / DT, i0 = Math.floor(x);
+      while (tab.length < i0 + 2) {
+        const j = tab.length - 1;
+        tab.push(tab[j] + DT * Math.max(0.01, fVel((j + 0.5) * DT) / 100));
+      }
+      return tab[i0] + (tab[i0 + 1] - tab[i0]) * (x - i0);
+    };
+  } else {
+    const vel = Math.max(0.01, fVel(0) / 100);
+    percurso = (t) => t * vel;
+  }
   return (t) => {
-    const x = (t * vel) % (2 * D);
+    const x = percurso(t) % (2 * D);
     let p = x <= D ? x : 2 * D - x;
     const sorteio = r();
+    const desvio = Math.min(1, Math.max(0, fDesvio(t) / 100));
     if (desvio > 0) {
       p += (sorteio - 0.5) * desvio * D;
       p = ((p % D) + D) % D;
@@ -439,10 +468,8 @@ function renderGranular(desc, sr, n, poly, lMin, lMax, fonte) {
   const { t0, t1, timbre, quant } = desc;
   const saida = new Float64Array(n);
   const r = prng((desc.semente ^ 0x7C15AD3B) >>> 0);
-  const durBase = (timbre.duracaoGraoMs ?? 30) / 1000;
-  const aleat = (timbre.aleatoriedadeGrao ?? 0) / 100;
-  const suav = Math.min(100, Math.max(0, timbre.suavizacaoEnv ?? 50)) / 100;
-  const dens = Math.max(0.1, timbre.densidadeGraos ?? DENSIDADE_GRAOS_PADRAO);
+  const pg = parametrosGrao(desc);
+  const { dens, aceitar } = densidadeVariavel(desc, r);
 
   // Em "livre" a altura do grão é contínua; nos demais, segue a grade.
   const soFiltro = somenteFiltro(timbre, fonte);
@@ -457,11 +484,13 @@ function renderGranular(desc, sr, n, poly, lMin, lMax, fonte) {
   const area = (t1 - t0) * (lMax - lMin);
   const nTentativas = Math.min(MAX_GRAOS, Math.ceil(dens * area));
   const lTeto = Math.log2(sr * 0.49);
-  const cursor = fonte ? criarCursor(timbre, fonte, desc.semente) : null;
+  const cursor = fonte ? criarCursor(timbre, fonte, desc.semente, desc) : null;
   let itens = 0;
   for (let i = 0; i < nTentativas; i++) {
     const tC = t0 + r() * (t1 - t0);
     const sorteioL = r(), sorteioFase = r(), sorteioDur = r();
+    if (!aceitar(tC)) continue;
+    const durBase = pg.dur(tC), aleat = pg.aleat(tC), suav = pg.suav(tC);
     const l = grade
       ? Math.log2(grade[Math.min(grade.length - 1, Math.floor(sorteioL * grade.length))])
       : lMin + sorteioL * (lMax - lMin);
@@ -592,6 +621,371 @@ function filtrarPorMascara(entrada, desc, sr, n, faixasEm) {
 }
 
 // ------------------------------------------------------------
+// Automação: parâmetros de grão
+// ------------------------------------------------------------
+/** Parâmetros do grão como funções do tempo (em s e frações). */
+function parametrosGrao(desc) {
+  const t = desc.timbre, a = desc.auto;
+  const fDur = funcaoTimbre(a, 'duracaoGraoMs', t.duracaoGraoMs ?? 30);
+  const fAleat = funcaoTimbre(a, 'aleatoriedadeGrao', t.aleatoriedadeGrao ?? 0);
+  const fSuav = funcaoTimbre(a, 'suavizacaoEnv', t.suavizacaoEnv ?? 50);
+  const fSobrep = funcaoTimbre(a, 'sobreposicao', t.sobreposicao ?? 10);
+  return {
+    dur: (x) => Math.max(0.002, fDur(x) / 1000),
+    aleat: (x) => Math.max(0, Math.min(1, fAleat(x) / 100)),
+    suav: (x) => Math.min(100, Math.max(0, fSuav(x))) / 100,
+    sobrep: (x) => Math.max(0, Math.min(0.95, fSobrep(x) / 100)),
+  };
+}
+
+/** Densidade de grãos. Com curva, sorteia na densidade máxima e aceita
+ *  cada grão com probabilidade dens(t)/máx. (sem curva, aceita todos e
+ *  não consome sorteios: o resultado é o de sempre). */
+function densidadeVariavel(desc, r) {
+  const t = desc.timbre;
+  const padrao = Math.max(0.1, t.densidadeGraos ?? DENSIDADE_GRAOS_PADRAO);
+  const c = desc.auto && desc.auto.densidadeGraos;
+  if (!c) return { dens: padrao, aceitar: () => true };
+  const f = funcaoTimbre(desc.auto, 'densidadeGraos', padrao);
+  const val = (x) => Math.max(0.1, f(x));
+  let max = 0.1;
+  for (const p of c.pts) max = Math.max(max, p.v);
+  for (let i = 0; i <= 200; i++) max = Math.max(max, val(desc.t0 + (desc.t1 - desc.t0) * i / 200));
+  return { dens: max, aceitar: (x) => r() * max < val(x) };
+}
+
+// ------------------------------------------------------------
+// Automação: espectros variáveis no tempo
+// ------------------------------------------------------------
+const temAuto = (desc, chaves) => !!desc.auto && chaves.some(k => desc.auto[k]);
+const CHAVES_MOLDE = { fm: ['razao', 'indice'], aditiva: ['nHarm', 'inclinacao'] };
+const CHAVES_ESCULPIDO = {
+  fm: ['razao', 'indice', 'referencia'],
+  aditiva: ['nHarm', 'inclinacao', 'nivel', 'fundOrig', 'nHarmEsp', 'inclinacaoEsp', 'nivelEsp', 'fundEsp'],
+};
+function moldeAutomatizado(desc) {
+  const ch = CHAVES_MOLDE[desc.timbre.tipo];
+  return !!ch && temAuto(desc, ch);
+}
+function esculpidoAutomatizado(desc) {
+  const ch = CHAVES_ESCULPIDO[desc.timbre.tipo];
+  return !!ch && temAuto(desc, ch);
+}
+
+/** Peso do harmônico h com nH (fracionário) harmônicos. */
+const pesoHarm = (h, nH) => Math.max(0, Math.min(1, nH - (h - 1)));
+
+/** Valores de uma função do tempo em cada quadro de controle. */
+function porQuadro(fn, quadros, tq) {
+  const v = new Float64Array(quadros);
+  for (let k = 0; k < quadros; k++) v[k] = fn(tq(k));
+  return v;
+}
+
+/** Tabela J_n(β) por quadro, n = 0..K. */
+function tabelaBessel(beta, quadros) {
+  let bMax = 0;
+  for (let k = 0; k < quadros; k++) bMax = Math.max(bMax, beta[k]);
+  const K = Math.min(400, Math.ceil(bMax) + 8);
+  const J = [];
+  for (let m = 0; m <= K; m++) J.push(new Float32Array(quadros));
+  const cache = new Map();
+  for (let k = 0; k < quadros; k++) {
+    const chave = Math.round(beta[k] * 1e4);
+    let col = cache.get(chave);
+    if (!col) {
+      col = new Float64Array(K + 1);
+      for (let m = 0; m <= K; m++) col[m] = besselJ(m, beta[k]);
+      if (cache.size < 20000) cache.set(chave, col);
+    }
+    for (let m = 0; m <= K; m++) J[m][k] = col[m];
+  }
+  return { J, K };
+}
+
+/** Molde variável (relativo à fundamental): componentes c = 0..n-1;
+ *  preencher(c, R, A) escreve por quadro o fator de frequência (com
+ *  sinal) e a amplitude (com sinal). kFM(c) = índice da banda na FM. */
+function moldeVariavel(desc, quadros, tq) {
+  const t = desc.timbre, a = desc.auto;
+  if (t.tipo === 'fm') {
+    const razao = porQuadro(funcaoTimbre(a, 'razao', t.razao ?? 2), quadros, tq);
+    const indice = porQuadro(funcaoTimbre(a, 'indice', t.indice ?? 3), quadros, tq);
+    const beta = new Float64Array(quadros);
+    for (let k = 0; k < quadros; k++) {
+      if (!(razao[k] > 0)) razao[k] = 2;
+      beta[k] = Math.max(0, indice[k]) / razao[k];
+    }
+    const { J, K } = tabelaBessel(beta, quadros);
+    return {
+      n: 2 * K + 1, fm: true, kFM: (c) => c - K,
+      preencher(c, R, A) {
+        const kb = c - K, m = Math.abs(kb), sinal = (kb < 0 && m % 2 === 1) ? -1 : 1;
+        for (let q = 0; q < quadros; q++) { R[q] = 1 + kb * razao[q]; A[q] = sinal * J[m][q]; }
+      },
+    };
+  }
+  if (t.tipo === 'aditiva') {
+    const nH = porQuadro(funcaoTimbre(a, 'nHarm', t.nHarm ?? 6), quadros, tq);
+    const incl = porQuadro(funcaoTimbre(a, 'inclinacao', t.inclinacao ?? 1.5), quadros, tq);
+    let nMax = 1;
+    for (let k = 0; k < quadros; k++) { nH[k] = Math.max(1, Math.min(32, nH[k])); nMax = Math.max(nMax, nH[k]); }
+    return {
+      n: Math.ceil(nMax - 1e-9), fm: false,
+      preencher(c, R, A) {
+        const h = c + 1;
+        for (let q = 0; q < quadros; q++) { R[q] = h; A[q] = pesoHarm(h, nH[q]) / Math.pow(h, incl[q]); }
+      },
+    };
+  }
+  return { n: 1, fm: false, preencher(c, R, A) { R.fill(1); A.fill(1); } };
+}
+
+/** Portão (0/1 por quadro) → rampas em cosseno, por dentro da área. */
+function suavizarPortao(G, passo) {
+  const Q = G.length;
+  for (let k = 1; k < Q; k++) G[k] = Math.min(G[k], G[k - 1] + passo);
+  for (let k = Q - 2; k >= 0; k--) G[k] = Math.min(G[k], G[k + 1] + passo);
+  for (let k = 0; k < Q; k++) if (G[k] > 0 && G[k] < 1) G[k] = 0.5 - 0.5 * Math.cos(Math.PI * G[k]);
+}
+
+/** Oscilador com incremento de fase W (rad/amostra, com sinal) e ganho G
+ *  dados por quadro de CTRL_AMOSTRAS, interpolados linearmente.
+ *  Devolve as amostras efetivamente calculadas (custo). */
+function somarComponente(saida, W, G, fase) {
+  const H = CTRL_AMOSTRAS, n = saida.length;
+  let w0 = W[0], g0 = G[0], custo = 0;
+  for (let k = 0, ini = 0; ini < n; k++, ini += H) {
+    const w1 = W[k + 1], g1 = G[k + 1];
+    const dw = (w1 - w0) / H;
+    if (g0 !== 0 || g1 !== 0) {
+      let zr = Math.cos(fase), zi = Math.sin(fase);
+      let rr = Math.cos(w0), ri = Math.sin(w0);
+      const qr = Math.cos(dw), qi = Math.sin(dw);
+      const dg = (g1 - g0) / H;
+      let g = g0;
+      const fim = Math.min(n, ini + H);
+      for (let i = ini; i < fim; i++) {
+        saida[i] += g * zi;
+        g += dg;
+        const nz = zr * rr - zi * ri;
+        zi = zr * ri + zi * rr;
+        zr = nz;
+        const nr = rr * qr - ri * qi;
+        ri = rr * qi + ri * qr;
+        rr = nr;
+      }
+      custo += fim - ini;
+    }
+    fase += H * w0 + dw * H * (H - 1) / 2;
+    if (fase > 1e6 || fase < -1e6) fase %= 2 * Math.PI;
+    w0 = w1; g0 = g1;
+  }
+  return custo;
+}
+
+/** Instante de cada quadro de controle, limitado ao objeto. */
+function instanteDoQuadro(desc, sr) {
+  const eps = 1e-6;
+  return (k) => Math.min(desc.t1 - eps, Math.max(desc.t0 + eps, desc.t0 + k * CTRL_AMOSTRAS / sr));
+}
+
+/** Intervalos (log2 f) do polígono em cada quadro, e teste de pertinência. */
+function mascaraPorQuadro(poly, quadros, tq) {
+  const ints = [];
+  for (let k = 0; k < quadros; k++) ints.push(intervalosEmTempo(poly, tq(k)));
+  return (k, l) => {
+    for (const [a, b] of ints[k]) if (l >= a && l <= b) return true;
+    return false;
+  };
+}
+
+function renderGlissDinamico(desc, sr, n, poly) {
+  const saida = new Float64Array(n);
+  const { linhas, ganhos, N, quadros } = calcularTrajetorias(desc, sr, n, poly);
+  const tq = instanteDoQuadro(desc, sr);
+  const molde = moldeVariavel(desc, quadros, tq);
+  const r = prng((desc.semente ^ 0x41C64E6D) >>> 0);
+  const R = new Float64Array(quadros), A = new Float64Array(quadros);
+  const W = new Float64Array(quadros), G = new Float64Array(quadros);
+  const kW = 2 * Math.PI / sr;
+  let custo = 0, omitidos = 0;
+  for (let i = 0; i < N; i++) {
+    const fc = r() * 2 * Math.PI, fm = r() * 2 * Math.PI;
+    const L = linhas[i], Gt = ganhos[i];
+    for (let c = 0; c < molde.n; c++) {
+      const fase = molde.fm ? fc + molde.kFM(c) * fm : r() * 2 * Math.PI;
+      if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
+      molde.preencher(c, R, A);
+      for (let k = 0; k < quadros; k++) {
+        const f = R[k] * Math.pow(2, L[k]);
+        W[k] = kW * f;
+        G[k] = A[k] * Gt[k] * ganhoDeFaixa(Math.abs(f), sr);
+      }
+      custo += somarComponente(saida, W, G, fase);
+    }
+  }
+  return { saida, omitidos, itens: N * molde.n };
+}
+
+function renderClusterDinamico(desc, sr, n, poly, lMin, lMax) {
+  const saida = new Float64Array(n);
+  const fTeto = Math.min(Math.pow(2, lMax), sr * 0.49);
+  const vozes = gradeDeAlturas(desc.quant, Math.pow(2, lMin), fTeto);
+  const quadros = Math.ceil(n / CTRL_AMOSTRAS) + 2;
+  const tq = instanteDoQuadro(desc, sr);
+  const dentro = mascaraPorQuadro(poly, quadros, tq);
+  const molde = moldeVariavel(desc, quadros, tq);
+  const r = prng((desc.semente ^ 0x2F0B4A87) >>> 0);
+  const R = new Float64Array(quadros), A = new Float64Array(quadros);
+  const W = new Float64Array(quadros), G = new Float64Array(quadros);
+  const portaoV = new Uint8Array(quadros);
+  const passo = CTRL_AMOSTRAS / Math.max(1, FADE_S * sr);
+  const kW = 2 * Math.PI / sr;
+  let custo = 0, omitidos = 0, itens = 0;
+  for (const fV of vozes) {
+    const lV = Math.log2(fV);
+    let algum = false;
+    for (let k = 0; k < quadros; k++) { portaoV[k] = dentro(k, lV) ? 1 : 0; algum = algum || portaoV[k] === 1; }
+    const fc = r() * 2 * Math.PI, fm = r() * 2 * Math.PI;
+    for (let c = 0; c < molde.n; c++) {
+      const fase = molde.fm ? fc + molde.kFM(c) * fm : r() * 2 * Math.PI;
+      if (!algum) continue;
+      molde.preencher(c, R, A);
+      let soa = false;
+      for (let k = 0; k < quadros; k++) {
+        const f = fV * R[k], af = Math.abs(f);
+        W[k] = kW * f;
+        const ok = portaoV[k] && af >= F_AUDIVEL_MIN && af <= fTeto && A[k] !== 0 &&
+                   dentro(k, Math.log2(af));
+        G[k] = ok ? 1 : 0;
+        soa = soa || ok;
+      }
+      if (!soa) continue;
+      if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
+      suavizarPortao(G, passo);
+      for (let k = 0; k < quadros; k++) G[k] *= A[k];
+      custo += somarComponente(saida, W, G, fase);
+      itens++;
+    }
+  }
+  return { saida, omitidos, itens };
+}
+
+function renderEsculpidoDinamico(desc, sr, n, poly) {
+  const t = desc.timbre, a = desc.auto;
+  const fs = (desc.vertices || []).map(v => v.f).filter(f => f > 0);
+  const fMin = Math.min(...fs), fMax = Math.max(...fs);
+  const fTeto = sr * 0.49;
+  const quadros = Math.ceil(n / CTRL_AMOSTRAS) + 2;
+  const tq = instanteDoQuadro(desc, sr);
+  const dentro = mascaraPorQuadro(poly, quadros, tq);
+  const fadeS = Math.max(FADE_S, Math.max(0, Math.min(2000, desc.suavidadeBordaMs ?? 150)) / 1000);
+  const passo = CTRL_AMOSTRAS / Math.max(1, fadeS * sr);
+  const r = prng((desc.semente ^ 0x5E5C0175) >>> 0);
+  const F = new Float64Array(quadros), A = new Float64Array(quadros);
+  const W = new Float64Array(quadros), G = new Float64Array(quadros);
+  const kW = 2 * Math.PI / sr;
+
+  // Componentes: { fase, preencher(F, A) } com F em Hz (com sinal).
+  const comps = [];
+  if (t.tipo === 'fm') {
+    const razao = porQuadro(funcaoTimbre(a, 'razao', t.razao ?? 2), quadros, tq);
+    const indice = porQuadro(funcaoTimbre(a, 'indice', t.indice ?? 3), quadros, tq);
+    const alvo = porQuadro(funcaoTimbre(a, 'referencia',
+      freqConfigurada(t.portadoraAuto, t.portadora, (fMin + fMax) / 2)), quadros, tq);
+    const beta = new Float64Array(quadros), fc = new Float64Array(quadros);
+    const cacheFc = new Map();
+    for (let k = 0; k < quadros; k++) {
+      if (!(razao[k] > 0)) razao[k] = 2;
+      indice[k] = Math.max(0, indice[k]);
+      beta[k] = indice[k] / razao[k];
+      if (t.referencia === 'centro' && alvo[k] > 0) {
+        // Centro fixo no alvo: a portadora acompanha razão e índice.
+        const chave = `${razao[k].toFixed(5)}|${indice[k].toFixed(5)}|${alvo[k].toFixed(4)}`;
+        let v = cacheFc.get(chave);
+        if (v == null) {
+          v = portadoraDoMolde(espectroFM(razao[k], indice[k]), alvo[k], sr);
+          if (cacheFc.size < 20000) cacheFc.set(chave, v);
+        }
+        fc[k] = v;
+      } else fc[k] = alvo[k];
+    }
+    const { J, K } = tabelaBessel(beta, quadros);
+    // A sequência de sorteios não depende do número de bandas.
+    const faseC = r() * 2 * Math.PI, faseM = r() * 2 * Math.PI;
+    for (let kb = -K; kb <= K; kb++) {
+      const m = Math.abs(kb), sinal = (kb < 0 && m % 2 === 1) ? -1 : 1;
+      comps.push({ fase: faseC + kb * faseM, preencher(F, A) {
+        for (let q = 0; q < quadros; q++) { F[q] = fc[q] * (1 + kb * razao[q]); A[q] = sinal * J[m][q]; }
+      } });
+    }
+  } else {
+    const espelho = t.espelho === true;
+    const original = t.original !== false || !espelho;
+    const nivel = (v) => Math.max(0, Math.min(100, v)) / 100;
+    const f1 = porQuadro(funcaoTimbre(a, 'fundOrig', freqConfigurada(t.fundOrigAuto, t.fundOrig, fMin)), quadros, tq);
+    const f2 = porQuadro(funcaoTimbre(a, 'fundEsp', freqConfigurada(t.fundEspAuto, t.fundEsp, fMax)), quadros, tq);
+    const forma = (chN, chI, chV, nPad, iPad, vPad) => {
+      const nH = porQuadro(funcaoTimbre(a, chN, nPad), quadros, tq);
+      const incl = porQuadro(funcaoTimbre(a, chI, iPad), quadros, tq);
+      const niv = porQuadro(funcaoTimbre(a, chV, vPad), quadros, tq);
+      let nMax = 1;
+      for (let k = 0; k < quadros; k++) {
+        nH[k] = Math.max(1, Math.min(MAX_HARM_ESCULPIDO, nH[k]));
+        nMax = Math.max(nMax, nH[k]);
+        niv[k] = nivel(niv[k]);
+      }
+      return { nH, incl, niv, nMax: Math.ceil(nMax - 1e-9) };
+    };
+    if (original) {
+      const o = forma('nHarm', 'inclinacao', 'nivel', t.nHarm ?? 6, t.inclinacao ?? 1.5, t.nivel ?? 100);
+      for (let h = 1; h <= o.nMax; h++) {
+        comps.push({ fase: r() * 2 * Math.PI, preencher(F, A) {
+          for (let q = 0; q < quadros; q++) {
+            F[q] = f1[q] * h; A[q] = o.niv[q] * pesoHarm(h, o.nH[q]) / Math.pow(h, o.incl[q]);
+          }
+        } });
+      }
+    }
+    if (espelho) {
+      const e = forma('nHarmEsp', 'inclinacaoEsp', 'nivelEsp', t.nHarmEsp ?? 6, t.inclinacaoEsp ?? 1.5, t.nivelEsp ?? 100);
+      const emHz = t.tipoEspelho === 'hz';
+      for (let h = 1; h <= e.nMax; h++) {
+        comps.push({ fase: r() * 2 * Math.PI, preencher(F, A) {
+          for (let q = 0; q < quadros; q++) {
+            F[q] = emHz ? f2[q] - (h - 1) * f1[q] : f2[q] / h;
+            A[q] = e.niv[q] * pesoHarm(h, e.nH[q]) / Math.pow(h, e.incl[q]);
+          }
+        } });
+      }
+    }
+  }
+
+  const saida = new Float64Array(n);
+  let custo = 0, omitidos = 0, itens = 0;
+  for (const cp of comps) {
+    cp.preencher(F, A);
+    let soa = false;
+    for (let k = 0; k < quadros; k++) {
+      const af = Math.abs(F[k]);
+      W[k] = kW * F[k];
+      const ok = af >= F_AUDIVEL_MIN && af <= fTeto && Math.abs(A[k]) >= AMP_MIN * 1e-3 &&
+                 dentro(k, Math.log2(af));
+      G[k] = ok ? 1 : 0;
+      soa = soa || ok;
+    }
+    if (!soa) continue;
+    if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
+    suavizarPortao(G, passo);
+    for (let k = 0; k < quadros; k++) G[k] *= A[k];
+    custo += somarComponente(saida, W, G, cp.fase);
+    itens++;
+  }
+  return { saida, omitidos, itens };
+}
+
+// ------------------------------------------------------------
 // Render: espectro esculpido
 // ------------------------------------------------------------
 /** Frequência manual (Hz) ou, em modo automático, a do polígono. */
@@ -606,7 +1000,11 @@ function freqConfigurada(auto, manual, padrao) {
  *  estabilizar. Também usada pelo painel. */
 export function portadoraEsculpido(timbre, alvo, sr) {
   if (timbre.referencia !== 'centro' || !(alvo > 0)) return alvo;
-  const molde = espectroFM(timbre.razao ?? 2, timbre.indice ?? 3);
+  return portadoraDoMolde(espectroFM(timbre.razao ?? 2, timbre.indice ?? 3), alvo, sr);
+}
+
+/** Portadora que põe em `alvo` o centroide das bandas audíveis do molde. */
+function portadoraDoMolde(molde, alvo, sr) {
   const fTeto = sr * 0.49;
   const centroide = (ps) => {
     let sa = 0, sar = 0;
@@ -812,20 +1210,21 @@ function renderGlissGranular(desc, sr, n, poly, fonte) {
   const saida = new Float64Array(n);
   const { linhas, ganhos, N } = calcularTrajetorias(desc, sr, n, poly);
   const r = prng((desc.semente ^ 0x3C6EF372) >>> 0);
-  const durBase = (timbre.duracaoGraoMs ?? 30) / 1000;
-  const aleat = (timbre.aleatoriedadeGrao ?? 0) / 100;
-  const suav = Math.min(100, Math.max(0, timbre.suavizacaoEnv ?? 50)) / 100;
-  const dens = Math.max(0.1, timbre.densidadeGraos ?? DENSIDADE_GRAOS_PADRAO);
+  const pg = parametrosGrao(desc);
+  const { dens, aceitar } = densidadeVariavel(desc, r);
   const porLinha = Math.min(MAX_GRAOS / N, Math.ceil(dens * (t1 - t0)));
   const incremento = (l) => 2 * Math.PI * Math.pow(2, l) / sr;
-  const cursor = fonte ? criarCursor(timbre, fonte, desc.semente) : null;
+  const cursor = fonte ? criarCursor(timbre, fonte, desc.semente, desc) : null;
   let itens = 0;
   for (let i = 0; i < N; i++) {
     const L = linhas[i], G = ganhos[i];
     for (let c = 0; c < porLinha; c++) {
       const centro = r() * n;
       const fase = r() * 2 * Math.PI;
+      const tC = t0 + centro / sr;
+      const durBase = pg.dur(tC), aleat = pg.aleat(tC), suav = pg.suav(tC);
       const dur = Math.max(0.002, durBase * (1 + aleat * (r() * 2 - 1))) * sr;
+      if (!aceitar(tC)) continue;
       const ini = Math.max(0, Math.round(centro - dur / 2));
       const fim = Math.min(n, Math.round(centro + dur / 2));
       const tam = fim - ini;
@@ -854,14 +1253,12 @@ function renderNotaGranular(desc, sr, n, fonte) {
   const { t0, t1, f, timbre } = desc;
   const saida = new Float64Array(n);
   const r = prng((desc.semente ^ 0x6C8E9CF5) >>> 0);
-  const durBase = (timbre.duracaoGraoMs ?? 30) / 1000;
-  const aleat = (timbre.aleatoriedadeGrao ?? 0) / 100;
-  const sobrep = (timbre.sobreposicao ?? 10) / 100;
-  const suav = Math.min(100, Math.max(0, timbre.suavizacaoEnv ?? 50)) / 100;
-  const passo = Math.max(0.002, durBase * (1 - sobrep));
-  const cursor = criarCursor(timbre, fonte, desc.semente);
+  const pg = parametrosGrao(desc);
+  const cursor = criarCursor(timbre, fonte, desc.semente, desc);
   let itens = 0;
-  for (let tG = t0; tG < t1; tG += passo) {
+  for (let tG = t0, passo = 0; tG < t1; tG += passo) {
+    const durBase = pg.dur(tG), aleat = pg.aleat(tG), suav = pg.suav(tG);
+    passo = Math.max(0.002, durBase * (1 - pg.sobrep(tG)));
     const d = Math.max(0.002, durBase * (1 + aleat * (r() * 2 - 1)));
     const L = Math.round(Math.min(d, t1 - tG) * sr);
     if (L < 8) continue;
@@ -915,16 +1312,19 @@ export function renderizarContinuo(desc, sr, fonte = null) {
   if (desc.modo === 'nota') {
     res = renderNotaGranular(desc, sr, n, fonte);
   } else if (desc.modo === 'esculpido') {
-    res = renderEsculpido(desc, sr, n, poly);
+    res = esculpidoAutomatizado(desc) ? renderEsculpidoDinamico(desc, sr, n, poly)
+                                      : renderEsculpido(desc, sr, n, poly);
   } else if (desc.modo === 'gliss') {
     if (desc.timbre.tipo === 'ruido') res = renderRuido(desc, sr, n, faixasDoGliss(desc, poly));
     else if (desc.timbre.tipo === 'granular') res = renderGlissGranular(desc, sr, n, poly, fonte);
+    else if (moldeAutomatizado(desc)) res = renderGlissDinamico(desc, sr, n, poly);
     else res = renderGlissParciais(desc, sr, n, poly);
   } else if (desc.timbre.tipo === 'ruido') {
     res = renderRuido(desc, sr, n, (t) => intervalosEmTempo(poly, t));
   } else if (desc.timbre.tipo === 'granular') {
     res = renderGranular(desc, sr, n, poly, lMin, lMax, fonte);
-  } else res = renderCluster(desc, sr, n, poly, lMin, lMax);
+  } else if (moldeAutomatizado(desc)) res = renderClusterDinamico(desc, sr, n, poly, lMin, lMax);
+  else res = renderCluster(desc, sr, n, poly, lMin, lMax);
 
   // Máscara do polígono: sempre na massa sonora com arquivo; em todos os
   // tipos quando a transposição está desligada.

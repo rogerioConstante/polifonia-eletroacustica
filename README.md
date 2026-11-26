@@ -23,11 +23,27 @@ Funciona em navegadores modernos, sem instalação.
 - **Timbre:** senoidal, aditiva, FM, granular, ruído filtrado ou arquivos de
   áudio da pasta `audios/`; envelope ADSR.
 - **Relações entre camadas** (ritmo, direção, intervalar e harmônica),
-  mudo/solo (camadas mudas ficam visíveis em cinza), dinâmica, pan e reverb
-  por camada.
+  mudo/solo (camadas mudas ficam visíveis em cinza) e reprodução só das
+  camadas selecionadas (**▶ Seleção**).
+- **Faixas de automação** (1 a 6 por camada): cada faixa escolhe o parâmetro
+  que o contorno desenhado controla ao longo do tempo:
+  - gerais: dinâmica, pan, reverb, filtros passa-baixa e passa-alta e Q
+    dos filtros;
+  - de timbre:
+    - FM: razão (com ímã opcional para razões simples p/q) e índice;
+    - aditiva: nº de harmônicos e inclinação;
+    - granular: duração, densidade, sobreposição, velocidade e
+      aleatoriedade dos grãos;
+    - ruído filtrado: Q;
+    - no espectro esculpido: também a fundamental / o centro do
+      espectro.
+
+  Sem curva, vale o valor do painel. No ⚙ de cada faixa: escala mín./máx.,
+  **liga/desliga da curva** (desligada, fica guardada mas o som usa o
+  valor do painel) e apagar curva.
 - **Projetos** salvos e abertos em JSON (com salvamento automático no
   navegador) e **exportação em WAV** (16/24 bits, 44,1/48 kHz), da composição
-  inteira ou de uma camada.
+  inteira ou das camadas selecionadas.
 - **Relação harmônica** entre camadas de notas, em quatro modos (livre,
   ataques simultâneos desejáveis, dissonâncias tratadas, tudo consonante),
   com tabela de intervalos desejáveis, os tratamentos de dissonância do

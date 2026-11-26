@@ -230,7 +230,7 @@
   <main id="area">
     <div id="transporte">
       <button id="btnPlay" title="Tocar (Espaço)">▶</button>
-      <button id="btnPlayCamada" title="Tocar somente a camada selecionada" disabled>▶ Camada</button>
+      <button id="btnPlayCamada" title="Tocar somente as camadas selecionadas" disabled>▶ Seleção</button>
       <button id="btnStop" title="Parar">■</button>
       <button id="btnExportar" title="Exportar WAV (Ctrl+E)">⤓ WAV</button>
       <span id="tempoAtual">0.00 s</span>
@@ -240,18 +240,19 @@
     <div id="canvasWrap">
       <canvas id="grafico"></canvas>
     </div>
-    <div id="automacoes">
-      <div class="faixa" data-tipo="dinamica">
-        <div class="faixaLabel" title="Dinâmica">Din.</div>
-        <canvas class="faixaCanvas"></canvas>
-      </div>
-      <div class="faixa" data-tipo="panorama">
-        <div class="faixaLabel" title="Panorama">Pan.</div>
-        <canvas class="faixaCanvas"></canvas>
-      </div>
-      <div class="faixa" data-tipo="reverb">
-        <div class="faixaLabel" title="Reverb">Rev.</div>
-        <canvas class="faixaCanvas"></canvas>
+    <!-- Faixas de automação: montadas por ui.js (renderizarFaixas). -->
+    <div id="automacoes"></div>
+    <div id="dlgFaixa" style="display:none">
+      <div class="dlgFaixaTitulo"></div>
+      <label>Mín. <input type="number" id="fxMin" step="any"></label>
+      <label>Máx. <input type="number" id="fxMax" step="any"></label>
+      <label id="fxLigadaLinha"><input type="checkbox" id="fxLigada"> Curva ligada (desligada: guardada, mas o som usa o valor do painel)</label>
+      <label id="fxImaLinha"><input type="checkbox" id="fxIma"> Ímã: razões simples (p/q, q ≤ 4)</label>
+      <div class="dica" id="fxDica"></div>
+      <div class="dlgFaixaBtns">
+        <button id="fxPadrao" title="Volta à escala padrão do parâmetro">Escala padrão</button>
+        <button id="fxApagar" title="Apaga todos os pontos desta curva">Apagar curva</button>
+        <button id="fxFechar">Fechar</button>
       </div>
     </div>
     <div id="dlgExportar" class="dialogo" style="display:none">
@@ -267,7 +268,7 @@
         <label>Escopo
           <select id="expEscopo">
             <option value="tudo">Toda a composição</option>
-            <option value="solo">Somente a camada selecionada</option>
+            <option value="solo">Somente as camadas selecionadas</option>
           </select>
         </label>
         <div id="expProgresso" class="progresso"><div id="expProgressoFill"></div></div>

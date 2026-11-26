@@ -4,6 +4,10 @@
 // Licença GPL-3.0 ou posterior (ver LICENSE).
 // ============================================================
 
+import {
+  FAIXAS_PADRAO, MAX_FAIXAS, ehParametro, valorParametro,
+} from './automacao.js';
+
 export function uid() {
   return Math.random().toString(36).slice(2, 9);
 }
@@ -148,38 +152,25 @@ export function criarCamada(vertices = []) {
     quantizacaoAltura: { modo: 'livre' },  // 'livre' | 'semitons' | 'conjunto' | 'serie'
     serieAlturas: serieAlturasPadrao(),
     automacoes: { dinamica: [], panorama: [], reverb: [] },
+    // Parâmetro mostrado em cada faixa inferior (1..MAX_FAIXAS) e ajustes
+    // de escala por parâmetro: { id: { min, max, ima } }.
+    faixas: FAIXAS_PADRAO.slice(),
+    escalas: {},
     mudo: false,
     solo: false,
     origemSlots: 'poligono',
   };
 }
 
+/** Ponto de automação; v na unidade do parâmetro (ver automacao.js). */
 export function pontoAutomacao(t, v, curva = 'linear') {
-  return { t: Math.max(0, t), v: Math.min(1, Math.max(0, v)), curva };
+  return { t: Math.max(0, t), v, curva };
 }
 
-export const AUTOMACAO_PADRAO = {
-  dinamica: 1.0,
-  panorama: 0.5,
-  reverb:   0.0,
-};
-
+/** Valor de um parâmetro de faixa no instante t (sem curva: valor do
+ *  painel ou o neutro). */
 export function valorAutomacao(cam, tipo, t) {
-  const pts = (cam.automacoes && cam.automacoes[tipo]) || [];
-  if (!pts.length) return AUTOMACAO_PADRAO[tipo];
-  const arr = pts.slice().sort((a, b) => a.t - b.t);
-  if (t <= arr[0].t) return arr[0].v;
-  if (t >= arr[arr.length - 1].t) return arr[arr.length - 1].v;
-  let i = 0;
-  for (; i < arr.length - 1; i++) {
-    if (t >= arr[i].t && t <= arr[i + 1].t) break;
-  }
-  const a = arr[i], b = arr[i + 1];
-  const u = (t - a.t) / Math.max(1e-9, b.t - a.t);
-  let k;
-  if (a.curva === 'suave') k = 0.5 - 0.5 * Math.cos(Math.PI * u);
-  else k = u;
-  return a.v + (b.v - a.v) * k;
+  return valorParametro(cam, tipo, t);
 }
 
 export function extensaoTemporal(cam) {
@@ -420,11 +411,26 @@ function migrarCamada(c) {
     base.serieAlturas.ativa = false;
   }
   if (c.automacoes && typeof c.automacoes === 'object') {
-    base.automacoes = {
-      dinamica: Array.isArray(c.automacoes.dinamica) ? c.automacoes.dinamica : [],
-      panorama: Array.isArray(c.automacoes.panorama) ? c.automacoes.panorama : [],
-      reverb:   Array.isArray(c.automacoes.reverb)   ? c.automacoes.reverb   : [],
-    };
+    for (const [id, pts] of Object.entries(c.automacoes)) {
+      if (ehParametro(id) && Array.isArray(pts)) {
+        base.automacoes[id] = pts.filter(p => p && Number.isFinite(p.t) && Number.isFinite(p.v));
+      }
+    }
+  }
+  if (Array.isArray(c.faixas)) {
+    const vistas = [...new Set(c.faixas.filter(ehParametro))].slice(0, MAX_FAIXAS);
+    if (vistas.length) base.faixas = vistas;
+  }
+  if (c.escalas && typeof c.escalas === 'object') {
+    for (const [id, e] of Object.entries(c.escalas)) {
+      if (!ehParametro(id) || !e || typeof e !== 'object') continue;
+      const o = {};
+      if (Number.isFinite(e.min)) o.min = e.min;
+      if (Number.isFinite(e.max)) o.max = e.max;
+      if (e.ima) o.ima = true;
+      if (e.desligada) o.desligada = true;
+      base.escalas[id] = o;
+    }
   }
   return base;
 }

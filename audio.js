@@ -28,7 +28,8 @@
 //   trunca por tMax com piso 0.01 s.
 // ============================================================
 
-import { estado, camadaSelecionada, valorAutomacao } from './model.js';
+import { estado, camadaPorId, valorAutomacao } from './model.js';
+import { autoTimbre, funcaoTimbre, temCurva } from './automacao.js';
 import { aplicarRelacoes } from './relations.js';
 import { parseSerie } from './serie.js';
 import { versaoArquivo, decodificarArquivo } from './arquivos.js';
@@ -315,6 +316,7 @@ export function gerarEventosCamada(cam, duracaoTotal) {
   if (cam.vertices.length < 3) return ev;
 
   const rand = prng(cam.semente);
+  const auto = autoTimbre(cam);  // curvas de timbre (null = som estático)
   const rEnv = prng((cam.semente ^ 0xA5A5A5A5) >>> 0);
   const rSerie = prng((cam.semente ^ 0x51ED270B) >>> 0);
   const rDur = prng((cam.semente ^ 0x8BADF00D) >>> 0);
@@ -367,6 +369,7 @@ export function gerarEventosCamada(cam, duracaoTotal) {
           ? Math.max(0, Math.min(2000, +(cam.suavidadeBordaMs ?? 150) || 0)) : null,
         semente: cam.semente,
         t0, t1,
+        auto,
       },
     });
     return ev;
@@ -427,6 +430,7 @@ export function gerarEventosCamada(cam, duracaoTotal) {
       env: envEv,
       semente: (cam.semente ^ Math.imul(idxAtaque, 0x9E3779B1)) >>> 0,
       _vertices: cam.vertices,
+      auto,
     });
   }
 
@@ -475,8 +479,52 @@ export function sintetizarEvento(ctx, dest, ev) {
 // ------------------------------------------------------------
 // Síntese: nota (timbres senoidal, aditivo, FM)
 // ------------------------------------------------------------
+/** Instantes de controle de uma nota: t0, a cada PASSO_CTRL_S, e t1. */
+const PASSO_CTRL_S = 0.02;
+function instantesDeControle(t0, t1) {
+  const out = [];
+  for (let t = t0; t < t1; t += PASSO_CTRL_S) out.push(t);
+  out.push(t1);
+  return out;
+}
+/** Agenda f(t) num AudioParam ao longo da nota (rampas lineares). */
+function automatizarParam(param, fn, t0, t1, transf = (v) => v) {
+  const ts = instantesDeControle(t0, t1);
+  param.setValueAtTime(transf(fn(ts[0])), ts[0]);
+  for (let i = 1; i < ts.length; i++) param.linearRampToValueAtTime(transf(fn(ts[i])), ts[i]);
+}
+/** Peso do harmônico h com nH (fracionário) harmônicos: o último entra
+ *  e sai gradualmente. */
+export function pesoHarmonico(h, nH) {
+  return Math.max(0, Math.min(1, nH - (h - 1)));
+}
+
 function sintetizarNota(ctx, dest, ev, t0, t1, timbre) {
   const f = ev.f;
+  const auto = ev.auto;
+  if (timbre.tipo === 'aditiva' && auto && (auto.nHarm || auto.inclinacao)) {
+    const fN = funcaoTimbre(auto, 'nHarm', timbre.nHarm || 6);
+    const fI = funcaoTimbre(auto, 'inclinacao', timbre.inclinacao || 1.5);
+    const ts = instantesDeControle(t0, t1);
+    const nHs = ts.map(t => Math.max(1, Math.min(32, fN(t))));
+    const incls = ts.map(fI);
+    const nMax = Math.ceil(Math.max(...nHs));
+    const soma = ctx.createGain();
+    soma.gain.value = 1;
+    soma.connect(dest);
+    for (let h = 1; h <= nMax; h++) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f * h, t0);
+      const g = ctx.createGain();
+      const ganho = (i) => pesoHarmonico(h, nHs[i]) / Math.pow(h, incls[i]);
+      g.gain.setValueAtTime(ganho(0), ts[0]);
+      for (let i = 1; i < ts.length; i++) g.gain.linearRampToValueAtTime(ganho(i), ts[i]);
+      o.connect(g); g.connect(soma);
+      o.start(t0); o.stop(t1);
+    }
+    return;
+  }
   if (timbre.tipo === 'aditiva') {
     const n = Math.max(1, Math.min(32, timbre.nHarm || 6));
     const incl = timbre.inclinacao || 1.5;
@@ -505,6 +553,8 @@ function sintetizarNota(ctx, dest, ev, t0, t1, timbre) {
     mod.frequency.setValueAtTime(f * razao, t0);
     const modGain = ctx.createGain();
     modGain.gain.value = f * indice;
+    if (auto && auto.razao) automatizarParam(mod.frequency, funcaoTimbre(auto, 'razao', razao), t0, t1, v => f * v);
+    if (auto && auto.indice) automatizarParam(modGain.gain, funcaoTimbre(auto, 'indice', indice), t0, t1, v => f * Math.max(0, v));
     mod.connect(modGain); modGain.connect(carrier.frequency);
     carrier.connect(dest);
     mod.start(t0); carrier.start(t0);
@@ -534,6 +584,9 @@ function sintetizarRuidoAtaque(ctx, dest, ev, t0, t1, timbre) {
   bp.frequency.setValueAtTime(ev.f, t0);
   bp.frequency.linearRampToValueAtTime(ev.f * 1.05, t1);
   bp.Q.value = (timbre && timbre.q) || 4;
+  if (ev.auto && ev.auto.q) {
+    automatizarParam(bp.Q, funcaoTimbre(ev.auto, 'q', bp.Q.value), t0, t1, v => Math.max(0.0001, v));
+  }
   src.connect(bp); bp.connect(dest);
   src.start(t0); src.stop(t1);
 }
@@ -542,20 +595,21 @@ function sintetizarRuidoAtaque(ctx, dest, ev, t0, t1, timbre) {
 // Síntese: granular para ataques (nota+granular)
 // ------------------------------------------------------------
 function sintetizarGranularAtaque(ctx, dest, ev, t0, t1, timbre) {
-  const durTotal = Math.max(0.02, t1 - t0);
-  const durGraoBase = (timbre.duracaoGraoMs ?? 30) / 1000;
-  const aleat = (timbre.aleatoriedadeGrao ?? 0) / 100;
-  const sobrep = (timbre.sobreposicao ?? 10) / 100;
-  const suav = timbre.suavizacaoEnv ?? 50;
+  const auto = ev.auto;
+  const fDur = funcaoTimbre(auto, 'duracaoGraoMs', timbre.duracaoGraoMs ?? 30);
+  const fAleat = funcaoTimbre(auto, 'aleatoriedadeGrao', timbre.aleatoriedadeGrao ?? 0);
+  const fSobrep = funcaoTimbre(auto, 'sobreposicao', timbre.sobreposicao ?? 10);
+  const fSuav = funcaoTimbre(auto, 'suavizacaoEnv', timbre.suavizacaoEnv ?? 50);
   const r = prng(Math.floor((ev.f * 1000) ^ 0x9e3779b9));
 
-  // Taxa de grãos: no ataque, distribuímos grãos ao longo de durTotal.
-  const passoGrao = Math.max(0.002, durGraoBase * (1 - sobrep));
-  const nGraos = Math.max(1, Math.ceil(durTotal / passoGrao));
-
-  for (let i = 0; i < nGraos; i++) {
-    const tG = t0 + i * passoGrao;
-    if (tG >= t1) break;
+  // Fluxo de grãos ao longo da nota; os parâmetros são lidos no
+  // instante de cada grão.
+  for (let tG = t0; tG < t1;) {
+    const durGraoBase = Math.max(0.002, fDur(tG) / 1000);
+    const aleat = Math.max(0, Math.min(1, fAleat(tG) / 100));
+    const sobrep = Math.max(0, Math.min(0.95, fSobrep(tG) / 100));
+    const suav = fSuav(tG);
+    const passoGrao = Math.max(0.002, durGraoBase * (1 - sobrep));
     const fatorDur = 1 + aleat * (r() * 2 - 1);
     const durGrao = Math.max(0.002, durGraoBase * fatorDur);
     const g = envelopeGrao(ctx, dest, tG, Math.min(durGrao, t1 - tG), suav);
@@ -565,6 +619,7 @@ function sintetizarGranularAtaque(ctx, dest, ev, t0, t1, timbre) {
     o.frequency.setValueAtTime(ev.f, tG);
     o.connect(g);
     o.start(tG); o.stop(tG + durGrao);
+    tG += passoGrao;
   }
 }
 
@@ -674,7 +729,7 @@ export async function prepararContinuos(eventos, sampleRate, aoProgredir = null)
       const desc = ev._cont
         ? { ...ev._cont, fonte }
         : { modo: 'nota', timbre: ev.timbre, semente: ev.semente,
-            t0: ev.t, t1: ev.t + ev.dur, f: ev.f, fonte,
+            t0: ev.t, t1: ev.t + ev.dur, f: ev.f, fonte, auto: ev.auto || null,
             vertices: ev.timbre.transporGrao === false ? ev._vertices : undefined };
       const r = await calcularContinuo(desc, sampleRate);
       ev._render = r;
@@ -737,15 +792,23 @@ export function criarIR(ctx, tempoSeg) {
 // ------------------------------------------------------------
 // Cálculo de eventos
 // ------------------------------------------------------------
+// Filtro "somente estas camadas": aceita um id, uma lista de ids ou null.
+function conjuntoFiltro(somente) {
+  if (somente == null) return null;
+  const ids = Array.isArray(somente) ? somente : [somente];
+  return ids.length ? new Set(ids) : null;
+}
+
 export function calcularEventos(projeto, somenteCamadaId = null) {
+  const filtro = conjuntoFiltro(somenteCamadaId);
   const eventosPorCamada = new Map();
   const camadasPorId = new Map();
   const soloGlobal = projeto.camadas.some(c => c.solo);
 
   for (const cam of projeto.camadas) {
     camadasPorId.set(cam.id, cam);
-    if (somenteCamadaId) {
-      if (cam.id !== somenteCamadaId) continue;
+    if (filtro) {
+      if (!filtro.has(cam.id)) continue;
     } else {
       if (cam.mudo) continue;
       if (soloGlobal && !cam.solo) continue;
@@ -754,8 +817,9 @@ export function calcularEventos(projeto, somenteCamadaId = null) {
     eventosPorCamada.set(cam.id, gerarEventosCamada(cam, projeto.duracaoTotal));
   }
 
+  // Relações valem entre as camadas que tocam (no modo seleção, só entre as selecionadas).
   let atingidos = new Map();
-  if (!somenteCamadaId) {
+  {
     const relacoesAtivas = projeto.relacoes.filter(r =>
       eventosPorCamada.has(r.camadaReferencia) &&
       r.camadasDependentes.some(id => eventosPorCamada.has(id))
@@ -784,9 +848,10 @@ export function criarGrafo(ctx, projeto, opcoes = {}) {
 
   const camadas = new Map();
   const soloGlobal = projeto.camadas.some(c => c.solo);
+  const filtro = conjuntoFiltro(opcoes.somenteCamadaId);
   for (const cam of projeto.camadas) {
-    if (opcoes.somenteCamadaId) {
-      if (cam.id !== opcoes.somenteCamadaId) continue;
+    if (filtro) {
+      if (!filtro.has(cam.id)) continue;
     } else {
       if (cam.mudo) continue;
       if (soloGlobal && !cam.solo) continue;
@@ -798,12 +863,30 @@ export function criarGrafo(ctx, projeto, opcoes = {}) {
     const pan = ctx.createStereoPanner(); pan.pan.value = 0;
     const send = ctx.createGain(); send.gain.value = 0;
 
-    dinamica.connect(g);
+    // Filtros passa-alta e passa-baixa: só entram na cadeia quando a
+    // camada tem curva para eles (sem curva, o som fica intacto).
+    const tIni = opcoes.deTempo || 0;
+    const nos = { dinamica, gain: g, panner: pan, send, hp: null, lp: null };
+    let ultimo = dinamica;
+    for (const [id, tipo, chave] of [['passaAlta', 'highpass', 'hp'], ['passaBaixa', 'lowpass', 'lp']]) {
+      if (!temCurva(cam, id)) continue;
+      const fl = ctx.createBiquadFilter();
+      fl.type = tipo;
+      fl.frequency.value = freqFiltro(ctx, valorAutomacao(cam, id, tIni));
+      fl.Q.value = Math.max(0.0001, valorAutomacao(cam, 'filtroQ', tIni));
+      ultimo.connect(fl); ultimo = fl;
+      nos[chave] = fl;
+    }
+    ultimo.connect(g);
     g.connect(pan); pan.connect(master);
     g.connect(send); send.connect(convolver);
-    camadas.set(cam.id, { dinamica, gain: g, panner: pan, send });
+    camadas.set(cam.id, nos);
   }
   return { master, convolver, reverbGain, camadas, fontesContinuas: [] };
+}
+
+function freqFiltro(ctx, f) {
+  return Math.max(10, Math.min(ctx.sampleRate * 0.45, f));
 }
 
 export function agendarEventos(ctx, projeto, eventos, grafo, opcoes = {}) {
@@ -841,12 +924,20 @@ function agendarAutomacoes(ctx, projeto, camadas, inicioCtx, deTempo, janelaAte)
       try { nos.dinamica.gain.linearRampToValueAtTime(Math.max(0.0001, din), tAbs); } catch(_){}
       try { nos.panner.pan.linearRampToValueAtTime(panNorm * 2 - 1, tAbs); } catch(_){}
       try { nos.send.gain.linearRampToValueAtTime(rev * 0.8, tAbs); } catch(_){}
+      if (nos.hp || nos.lp) {
+        const q = Math.max(0.0001, valorAutomacao(cam, 'filtroQ', t));
+        for (const [fl, id] of [[nos.hp, 'passaAlta'], [nos.lp, 'passaBaixa']]) {
+          if (!fl) continue;
+          try { fl.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(cam, id, t)), tAbs); } catch(_){}
+          try { fl.Q.linearRampToValueAtTime(q, tAbs); } catch(_){}
+        }
+      }
     }
   }
 }
 
 export function construirGrafo(ctx, projeto, eventos, opcoes = {}) {
-  const grafo = criarGrafo(ctx, projeto, opcoes);
+  const grafo = criarGrafo(ctx, projeto, { ...opcoes, deTempo: opcoes.deTempo || 0 });
   agendarEventos(ctx, projeto, eventos, grafo, {
     somenteCamadaId: opcoes.somenteCamadaId,
     inicioCtx: opcoes.inicioCtx != null ? opcoes.inicioCtx : 0,
@@ -911,6 +1002,7 @@ export const motor = {
 
     this.grafo = criarGrafo(this.ctx, estado.projeto, {
       somenteCamadaId: this.modo ? this.modo.somenteCamadaId : null,
+      deTempo: de,
     });
     this.grafo.master.connect(this.analisador);
 
@@ -1012,6 +1104,8 @@ export const motor = {
       try { c.gain.disconnect(); } catch(_){}
       try { c.panner.disconnect(); } catch(_){}
       try { c.send.disconnect(); } catch(_){}
+      if (c.hp) try { c.hp.disconnect(); } catch(_){}
+      if (c.lp) try { c.lp.disconnect(); } catch(_){}
     }
     this.grafo = null;
   },
@@ -1048,12 +1142,13 @@ function atualizarMedidor(analisador) {
 }
 
 export async function tocarSomenteSelecionada() {
-  const cam = camadaSelecionada();
-  if (!cam || cam.vertices.length < 3) return false;
-  const t0 = Math.max(0, Math.min(...cam.vertices.map(v => v.t)));
-  const t1 = Math.min(estado.projeto.duracaoTotal, Math.max(...cam.vertices.map(v => v.t)));
+  const cams = estado.selecao.map(id => camadaPorId(id)).filter(c => c && c.vertices.length >= 3);
+  if (!cams.length) return false;
+  const ts = cams.flatMap(c => c.vertices.map(v => v.t));
+  const t0 = Math.max(0, Math.min(...ts));
+  const t1 = Math.min(estado.projeto.duracaoTotal, Math.max(...ts));
   if (t1 <= t0) return false;
-  const iniciou = await motor.play(t0, { somenteCamadaId: cam.id, ate: t1 + CAUDA_CAMADA_S });
+  const iniciou = await motor.play(t0, { somenteCamadaId: cams.map(c => c.id), ate: t1 + CAUDA_CAMADA_S });
   if (!iniciou) return false;
   if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0);
   return true;

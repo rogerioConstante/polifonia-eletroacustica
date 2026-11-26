@@ -172,8 +172,8 @@ body { display: flex; height: 100vh; overflow: hidden; }
 #automacoes {
   background: #242424; border-top: 1px solid #1c1c1c;
   display: flex; flex-direction: column;
-  gap: 6px; padding: 6px 0;
-  height: 138px; min-height: 138px;
+  gap: 6px; padding: 6px 0 4px;
+  flex: none;
 }
 #automacoes.oculto { visibility: hidden; }
 
@@ -188,20 +188,41 @@ body { display: flex; height: 100vh; overflow: hidden; }
   left: 0; top: 0; bottom: 0; width: 3px;
   background: var(--cor-faixa, #666);
 }
-.faixa[data-tipo="dinamica"]  { --cor-faixa: #6ab04c; }
-.faixa[data-tipo="panorama"]  { --cor-faixa: #4a90d9; }
-.faixa[data-tipo="reverb"]    { --cor-faixa: #9b59b6; }
+.faixa.inativa .faixaCanvas { opacity: 0.55; cursor: not-allowed; }
 
 .faixaLabel {
-  width: var(--calha); min-width: var(--calha);
-  background: #333; color: #ccc;
-  font-size: 9px; letter-spacing: 0; text-transform: none;
-  display: flex; align-items: center; justify-content: center;
+  width: var(--calha); min-width: var(--calha); box-sizing: border-box;
+  background: #333; color: #ccc; padding: 1px 1px 1px 4px;
+  display: flex; flex-direction: column; justify-content: space-between;
   border-right: 1px solid #1c1c1c; user-select: none;
 }
-.faixa[data-tipo="dinamica"] .faixaLabel { color: #a9d99a; }
-.faixa[data-tipo="panorama"] .faixaLabel { color: #9ec4ea; }
-.faixa[data-tipo="reverb"]   .faixaLabel { color: #c9a3db; }
+.faixaLabel select {
+  width: 100%; font-size: 9px; height: 17px; padding: 0;
+  background: #2a2a2a; color: var(--cor-texto-faixa, #ddd);
+  border: 1px solid #444; border-radius: 2px;
+}
+.faixaLabel select option, .faixaLabel select optgroup { color: #ddd; background: #2a2a2a; font-size: 12px; }
+.faixaBotoes { display: flex; gap: 2px; }
+.faixaBotoes button, .faixasRodape button {
+  flex: 1; height: 15px; padding: 0; font-size: 10px; line-height: 13px;
+  background: #3a3a3a; color: #ccc; border: 1px solid #4a4a4a; border-radius: 2px; cursor: pointer;
+}
+.faixaBotoes button:hover, .faixasRodape button:hover { background: #474747; }
+.faixaBotoes button:disabled, .faixasRodape button:disabled { opacity: 0.4; cursor: default; }
+.faixasRodape { display: flex; width: var(--calha); padding-left: 4px; box-sizing: border-box; }
+
+#dlgFaixa {
+  position: fixed; z-index: 50; width: 250px;
+  background: #2f2f2f; color: #ddd; border: 1px solid #555; border-radius: 6px;
+  padding: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.5); font-size: 12px;
+}
+#dlgFaixa label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+#dlgFaixa input[type=number] { width: 110px; margin-left: auto; }
+#dlgFaixa #fxLigadaLinha.semCurva { opacity: 0.45; }
+.faixaBotoes button.curvaOff { color: #e0a040; }
+#dlgFaixa .dlgFaixaTitulo { font-weight: 600; margin-bottom: 6px; }
+#dlgFaixa .dlgFaixaBtns { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+#dlgFaixa .dlgFaixaBtns button { font-size: 11px; }
 
 .faixaCanvas { flex: 1; height: 100%; display: block; background: #fff; cursor: crosshair; }
 

@@ -5,6 +5,10 @@
 // ============================================================
 
 import { estado, estaSelecionada, camadaSelecionada, extensaoTemporal } from './model.js';
+import {
+  escalaDe, normalizar, aplicavel, padraoParametro, formatarParametro,
+  corParametro, nomeRazao, curvaDesligada,
+} from './automacao.js';
 
 export const CALHA_PX = 52;
 
@@ -36,7 +40,9 @@ function redimensionar() {
   canvas.style.width = W + 'px';
   canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  marcarRender();
+  // Redesenha já: mudar o tamanho limpa o canvas (ex.: quando as faixas
+  // de automação mudam de altura) e esperar o próximo quadro pisca.
+  if (loopAtivo) desenharTudo(); else marcarRender();
 }
 
 export function tamanhoCanvas() { return { W, H }; }
@@ -362,15 +368,40 @@ export function desenharAutomacoes() {
     c.lineTo(w, h - 0.5);
     c.stroke();
 
-    // 0.5 (média) pontilhada mais visível.
-    const yMeio = Math.round(h / 2) + 0.5;
+    const esc = cam ? escalaDe(cam, tipo) : null;
+    const ativa = cam ? aplicavel(tipo, cam) : true;
+
+    // Linha pontilhada: valor do painel (vale quando não há curva).
+    let yRef = Math.round(h / 2) + 0.5;
+    if (esc) {
+      const u = normalizar(padraoParametro(tipo, cam), esc);
+      yRef = Math.round(valorParaY(Math.min(1, Math.max(0, u)), h)) + 0.5;
+    }
     c.strokeStyle = 'rgba(0,0,0,0.20)';
     c.setLineDash([4, 4]);
     c.beginPath();
-    c.moveTo(0, yMeio);
-    c.lineTo(w, yMeio);
+    c.moveTo(0, yRef);
+    c.lineTo(w, yRef);
     c.stroke();
     c.setLineDash([]);
+
+    // Escala: máximo no topo, mínimo na base.
+    if (esc) {
+      c.fillStyle = 'rgba(0,0,0,0.45)';
+      c.font = '9px system-ui';
+      c.textAlign = 'left';
+      c.textBaseline = 'top';
+      c.fillText(formatarParametro(tipo, esc.max), 3, 1);
+      c.textBaseline = 'bottom';
+      c.fillText(formatarParametro(tipo, esc.min), 3, h - 1);
+      c.textBaseline = 'alphabetic';
+      if (!ativa) {
+        c.textAlign = 'center';
+        c.fillStyle = 'rgba(0,0,0,0.55)';
+        c.font = '11px system-ui';
+        c.fillText('inativo para o timbre / objeto atual (a curva fica guardada)', w / 2, h / 2 + 4);
+      }
+    }
 
     // Só desenha curva/pontos/véus se houver camada.
     if (cam) {
@@ -389,7 +420,15 @@ export function desenharAutomacoes() {
       }
 
       const pts = (cam.automacoes[tipo] || []).slice().sort((a, b) => a.t - b.t);
-      desenharCurva(c, pts, tipo, w, h, cam.id, xT, t0, t1);
+      const desligada = pts.length > 0 && curvaDesligada(cam, tipo);
+      desenharCurva(c, pts, tipo, w, h, cam.id, xT, t0, t1, esc, desligada);
+      if (desligada && ativa) {
+        c.textAlign = 'right';
+        c.fillStyle = 'rgba(0,0,0,0.55)';
+        c.font = '10px system-ui';
+        c.fillText('curva desligada', w - 4, 11);
+        c.textAlign = 'left';
+      }
     }
 
     // Cursor de reprodução (sempre)
@@ -408,11 +447,12 @@ export function desenharAutomacoes() {
     if (cam && sel && sel.camId === cam.id && sel.tipo === tipo && sel.ponto) {
       const p = sel.ponto;
       const x = xT(p.t);
-      const y = valorParaY(p.v, h);
+      const y = valorParaY(uDe(p.v, esc), h);
       c.fillStyle = '#000';
       c.font = '11px system-ui';
-      c.textAlign = 'left';
-      c.fillText(formatarValor(tipo, p.v), x + 6, y - 6);
+      c.textAlign = x > w - 90 ? 'right' : 'left';
+      const txt = (esc.ima ? nomeRazao(p.v) : formatarParametro(tipo, p.v));
+      c.fillText(txt, x + (x > w - 90 ? -6 : 6), Math.max(11, y - 6));
     }
   });
 }
@@ -420,26 +460,22 @@ export function desenharAutomacoes() {
 export function valorParaY(v, h) { return h - v * h; }
 export function yParaValor(y, h) { return Math.min(1, Math.max(0, 1 - y / h)); }
 
-function formatarValor(tipo, v) {
-  if (tipo === 'dinamica') return `${(v * 100).toFixed(0)}%`;
-  if (tipo === 'panorama') {
-    const p = v * 2 - 1;
-    if (Math.abs(p) < 0.02) return 'centro';
-    return p < 0 ? `L${Math.round(-p * 100)}` : `R${Math.round(p * 100)}`;
-  }
-  if (tipo === 'reverb') return `${(v * 100).toFixed(0)}%`;
-  return v.toFixed(2);
-}
+/** Posição normalizada (0..1, limitada) de um valor na escala da faixa. */
+function uDe(v, esc) { return Math.min(1, Math.max(0, normalizar(v, esc))); }
 
-function desenharCurva(c, pts, tipo, w, h, camId, xT, t0, t1) {
-  const corFaixa = tipo === 'dinamica' ? '#6ab04c'
-  : tipo === 'panorama' ? '#4a90d9'
-  : '#9b59b6';
+function desenharCurva(c, pts, tipo, w, h, camId, xT, t0, t1, esc, desligada = false) {
+  const alfa = desligada ? 0.3 : 1;
+  const corFaixa = corParametro(tipo);
 
   if (pts.length === 0) return;
+  // A linha segue a escala da faixa: em escala log, a interpolação é
+  // geométrica e aparece reta, como no som.
+  pts = pts.map(p => ({ ...p, v: uDe(p.v, esc), _orig: p }));
 
   c.strokeStyle = corFaixa;
   c.lineWidth = 1.6;
+  c.globalAlpha = alfa;
+  if (desligada) c.setLineDash([5, 4]);
   c.beginPath();
 
   const primeiro = pts[0];
@@ -467,6 +503,7 @@ function desenharCurva(c, pts, tipo, w, h, camId, xT, t0, t1) {
   c.lineTo(xT(ultimo.t), valorParaY(ultimo.v, h));
   c.lineTo(w + 10, valorParaY(ultimo.v, h));
   c.stroke();
+  c.setLineDash([]);
 
   const sel = estadoAutomacao.selecionada;
   for (let i = 0; i < pts.length; i++) {
@@ -475,8 +512,8 @@ function desenharCurva(c, pts, tipo, w, h, camId, xT, t0, t1) {
     const y = valorParaY(p.v, h);
     if (x < -8 || x > w + 8) continue;
     const fora = (t0 != null && t1 != null) && (p.t < t0 || p.t > t1);
-    const ehSel = sel && sel.camId === camId && sel.tipo === tipo && sel.ponto === p;
-    c.globalAlpha = fora ? 0.35 : 1;
+    const ehSel = sel && sel.camId === camId && sel.tipo === tipo && sel.ponto === p._orig;
+    c.globalAlpha = (fora ? 0.35 : 1) * alfa;
     c.beginPath();
     c.arc(x, y, ehSel ? 4.5 : 3, 0, Math.PI * 2);
     c.fillStyle = ehSel ? '#000' : corFaixa;
@@ -496,13 +533,14 @@ export function automacaoHitTest(canvasEl, x, y) {
   if (!cam) return null;
   const tipo = canvasEl.parentElement.dataset.tipo;
   const h = canvasEl.getBoundingClientRect().height;
+  const esc = escalaDe(cam, tipo);
   const pts = (cam.automacoes[tipo] || []).slice().sort((a, b) => a.t - b.t);
   const xT = (t) => tParaX(t) - CALHA_PX;
   // Raio 6 px: confortável mesmo com faixa de 38 px.
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
     const px = xT(p.t);
-    const py = valorParaY(p.v, h);
+    const py = valorParaY(uDe(p.v, esc), h);
     if (Math.hypot(px - x, py - y) < 6) return { tipo, idx: i, ponto: p };
   }
   return { tipo, idx: -1 };
@@ -514,23 +552,27 @@ export function automacaoHitTest(canvasEl, x, y) {
 let precisaRender = true;
 export function marcarRender() { precisaRender = true; }
 
+let loopAtivo = false;
+function desenharTudo() {
+  precisaRender = false;
+  desenharGrade();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(CALHA_PX, 0, W - CALHA_PX, H);
+  ctx.clip();
+  desenharCamadas();
+  desenharRelacoes();
+  desenharEmProgresso();
+  desenharCursor(window.__tempoReproducao);
+  ctx.restore();
+  desenharAutomacoes();
+}
+
 export function iniciarLoop() {
+  loopAtivo = true;
   function frame() {
     if (!ctx) { requestAnimationFrame(frame); return; }
-    if (precisaRender) {
-      precisaRender = false;
-      desenharGrade();
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(CALHA_PX, 0, W - CALHA_PX, H);
-      ctx.clip();
-      desenharCamadas();
-      desenharRelacoes();
-      desenharEmProgresso();
-      desenharCursor(window.__tempoReproducao);
-      ctx.restore();
-      desenharAutomacoes();
-    }
+    if (precisaRender) desenharTudo();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
