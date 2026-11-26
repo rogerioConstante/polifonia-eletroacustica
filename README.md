@@ -88,6 +88,6 @@ Amostras de áudio: ver [CREDITOS.md](CREDITOS.md).
 ## Autor
 
 Prof. Rogério Tavares Constante (UFRJ). Desenvolvido no âmbito do projeto
-*Harmonia e Contraponto*.
+*Polifonia: o contraponto latino-americano*.
 
 Sugestões e relatos de problemas são bem-vindos na aba **Issues**.
