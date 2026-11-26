@@ -563,11 +563,11 @@ function onMouseDown(e) {
       else estado.selecao.push(cam.id);
     } else {
       estado.selecao = [cam.id]; pushUndo();
-      const origAuto = {
-        dinamica: (cam.automacoes.dinamica || []).map(p => ({ obj: p, t: p.t })),
-        panorama: (cam.automacoes.panorama || []).map(p => ({ obj: p, t: p.t })),
-        reverb:   (cam.automacoes.reverb   || []).map(p => ({ obj: p, t: p.t })),
-      };
+      // Todas as curvas acompanham a camada (gerais e de timbre).
+      const origAuto = {};
+      for (const [id, pts] of Object.entries(cam.automacoes || {})) {
+        if (Array.isArray(pts)) origAuto[id] = pts.map(p => ({ obj: p, t: p.t }));
+      }
       arrasto = { tipo: 'camada', id: cam.id, t0: t, f0: f,
                   orig: cam.vertices.map(v => ({ ...v })), origAuto };
     }

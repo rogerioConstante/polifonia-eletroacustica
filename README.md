@@ -12,6 +12,9 @@ direção e intervalos.
 
 Funciona em navegadores modernos, sem instalação.
 
+📖 [Manual do Usuário](https://rogerioconstante.github.io/polifonia-eletroacustica/Manual_PolifoniaEletroacustica.html)
+(também acessível pelo link **Manual** no topo do painel do editor).
+
 ## Funcionalidades
 
 - **Tipos de objeto:** notas pontuais, glissandos/trajetórias, massa sonora

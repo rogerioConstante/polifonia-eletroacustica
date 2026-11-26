@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<!--
+  Polifonia Eletroacústica — Manual do Usuário
+  Copyright (C) 2026 Rogério Tavares Constante
+
+  Este programa é um software livre: você pode redistribuí-lo e/ou
+  modificá-lo nos termos da GNU General Public License, como publicada pela
+  Free Software Foundation, na versão 3 da licença ou (a seu critério)
+  qualquer versão posterior.
+
+  Este programa é distribuído na esperança de que seja útil, mas SEM
+  NENHUMA GARANTIA. Veja a GNU General Public License para mais detalhes.
+  Uma cópia da licença pode ser encontrada em <https://www.gnu.org/licenses/>.
+-->
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="author" content="Rogério Tavares Constante" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manual do Usuário — Polifonia Eletroacústica</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif; background:#1a1a1a; color:#e0e0e0; padding:30px 20px; }
+  .wrap { max-width:860px; margin:0 auto; }
+
+  h1 { font-size:2em; color:#e0e0e0; letter-spacing:2px; text-align:center; margin-bottom:4px; }
+  h1 span { color:#3a6ea5; }
+  .subtitle { text-align:center; color:#9a9a9a; font-style:italic; margin-bottom:32px; }
+
+  h2 { font-size:1.25em; color:#3a6ea5; border-left:4px solid #3a6ea5; padding-left:12px; margin:32px 0 14px; scroll-margin-top:12px; }
+  h3 { font-size:1.05em; color:#c0c0c0; margin:20px 0 8px; }
+
+  p  { color:#c8c8c8; line-height:1.7; margin-bottom:10px; }
+  ul, ol { padding-left:22px; margin-bottom:10px; }
+  li { color:#c8c8c8; line-height:1.75; }
+  li + li { margin-top:3px; }
+  a { color:#6fa8e0; }
+  code { background:#262626; border-radius:4px; padding:1px 5px; font-size:13px; color:#e0e0e0; }
+
+  /* Sumário */
+  .sumario { background:#222; border-radius:10px; padding:14px 20px; columns:2; column-gap:28px; margin-bottom:10px; }
+  .sumario a { display:block; text-decoration:none; color:#9ac5f0; line-height:1.9; font-size:14px; break-inside:avoid; }
+  .sumario a:hover { text-decoration:underline; }
+
+  /* Cards */
+  .modes { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; margin:16px 0 24px; }
+  .mode-card { background:#252525; border-radius:10px; padding:18px 16px; border-top:3px solid; }
+  .mode-card h3 { margin-top:0; }
+  .mode-card p:last-child { margin-bottom:0; }
+  .c-nota    { border-color:#4da87a; } .c-nota h3    { color:#4da87a; }
+  .c-gliss   { border-color:#3a6ea5; } .c-gliss h3   { color:#4d8bc9; }
+  .c-massa   { border-color:#c0872a; } .c-massa h3   { color:#c0872a; }
+  .c-esculp  { border-color:#a05ab8; } .c-esculp h3  { color:#b77ccc; }
+
+  /* Tabelas */
+  table { width:100%; border-collapse:collapse; margin:12px 0 20px; font-size:14px; }
+  th { background:#1e3a5a; color:#9ac5f0; text-align:left; padding:8px 12px; }
+  td { padding:7px 12px; border-bottom:1px solid #333; color:#c8c8c8; vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  tr:nth-child(even) td { background:#222; }
+
+  /* Notas de atenção */
+  .note { background:#1e2e1e; border-left:4px solid #4da87a; padding:10px 14px; border-radius:0 6px 6px 0; margin:12px 0; font-size:14px; color:#b0d0b0; }
+  .warn { background:#2e2010; border-left:4px solid #c0872a; padding:10px 14px; border-radius:0 6px 6px 0; margin:12px 0; font-size:14px; color:#d4b070; }
+
+  kbd { background:#333; border:1px solid #555; border-radius:4px; padding:1px 7px; font-family:monospace; font-size:13px; color:#e0e0e0; white-space:nowrap; }
+
+  /* Esquema da tela */
+  .tela { display:grid; grid-template-columns:200px 1fr; grid-template-rows:auto 1fr auto; gap:6px; margin:14px 0 20px; font-size:13px; }
+  .tela div { background:#252525; border-radius:6px; padding:10px 12px; color:#c8c8c8; }
+  .tela b { color:#9ac5f0; display:block; margin-bottom:2px; }
+  .tela .painel { grid-row:1 / 4; }
+  .tela .grafico { min-height:110px; }
+
+  hr { border:none; border-top:1px solid #333; margin:28px 0; }
+
+  @media (max-width:600px) {
+    .modes { grid-template-columns:1fr; }
+    .sumario { columns:1; }
+    .tela { grid-template-columns:1fr; }
+    .tela .painel { grid-row:auto; }
+    table { font-size:13px; }
+    td, th { padding:6px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Polifonia <span>Eletroacústica</span></h1>
+<p class="subtitle">Manual do Usuário · Prof. Rogério Tavares Constante · UFRJ</p>
+
+<nav class="sumario">
+  <a href="#visao">1. Visão geral</a>
+  <a href="#inicio">2. Primeiros passos</a>
+  <a href="#tela">3. A tela</a>
+  <a href="#desenho">4. Desenhar e editar camadas</a>
+  <a href="#objetos">5. Tipos de objeto</a>
+  <a href="#ritmo">6. Ritmo e duração</a>
+  <a href="#altura">7. Altura</a>
+  <a href="#timbre">8. Timbre</a>
+  <a href="#envelope">9. Envelope e aleatoriedade</a>
+  <a href="#faixas">10. Faixas de automação</a>
+  <a href="#relacoes">11. Relações entre camadas</a>
+  <a href="#harmonica">12. Relação harmônica</a>
+  <a href="#reproducao">13. Reprodução, mudo e solo</a>
+  <a href="#projeto">14. Projetos e exportação WAV</a>
+  <a href="#amostras">15. Amostras de áudio</a>
+  <a href="#atalhos">16. Atalhos</a>
+  <a href="#faq">17. Perguntas frequentes</a>
+</nav>
+
+<hr>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="visao">1. Visão geral</h2>
+
+<p>A Polifonia Eletroacústica é um editor para compor e ouvir <strong>texturas polifônicas em camadas</strong>. Cada camada é um <strong>polígono</strong> desenhado no plano <em>tempo × altura</em>: o eixo horizontal é o tempo, em segundos, e o vertical é a frequência, em escala logarítmica, com os dós marcados (C3 = dó central, 262 Hz).</p>
+
+<p>O polígono diz <em>onde</em> e <em>quando</em> a camada soa. O painel da camada diz <em>como</em> ela soa:</p>
+<ul>
+  <li>o <strong>tipo de objeto</strong>: notas, glissandos, massa sonora ou espectro esculpido;</li>
+  <li>o <strong>ritmo</strong> e as <strong>alturas</strong>;</li>
+  <li>o <strong>timbre</strong>: senoidal, aditiva, FM, granular ou ruído;</li>
+  <li>o <strong>envelope</strong>.</li>
+</ul>
+<p>Além disso, as <strong>faixas de automação</strong> fazem os parâmetros variarem no tempo, e as <strong>relações</strong> coordenam uma camada com outra: ritmo, direção melódica, intervalos e harmonia, esta seguindo as regras do contraponto.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="inicio">2. Primeiros passos</h2>
+
+<h3>2.1 Abrir o programa</h3>
+<ul>
+  <li><strong>No navegador:</strong> <a href="https://rogerioconstante.github.io/polifonia-eletroacustica/">rogerioconstante.github.io/polifonia-eletroacustica</a>. Não precisa instalar nada.</li>
+  <li><strong>No próprio computador:</strong> baixe o repositório e rode o servidor local na pasta. Os módulos JavaScript e os arquivos de áudio exigem HTTP, então abrir o <code>.html</code> com duplo clique não funciona.
+    <ul>
+      <li>Linux/macOS: <code>./iniciar-servidor.sh</code> abre o navegador sozinho; <code>./parar-servidor.sh</code> encerra.</li>
+      <li>Qualquer sistema com Python 3: <code>python3 servidor-sem-cache.py</code> e abra <code>http://localhost:8880/</code>.</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>2.2 Uma primeira camada</h3>
+<ol>
+  <li>Clique em <strong>Desenhar</strong> (ou tecle <kbd>P</kbd>).</li>
+  <li>Clique no gráfico para marcar os vértices do polígono, no mínimo três.</li>
+  <li>Feche o polígono com <kbd>Enter</kbd> ou com um duplo clique. A nova camada fica selecionada e o painel mostra suas propriedades.</li>
+  <li>Clique em <strong>▶</strong> (ou tecle <kbd>Espaço</kbd>) para ouvir.</li>
+</ol>
+
+<div class="note">O navegador só libera o áudio depois de uma interação com a página. Se o primeiro ▶ não soar, clique de novo.</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="tela">3. A tela</h2>
+
+<div class="tela">
+  <div class="painel"><b>Painel lateral</b>Projeto · Ferramentas · Camada selecionada · Camadas · Relações · Legenda · Atalhos</div>
+  <div><b>Transporte</b>▶ · ▶ Seleção · ■ · ⤓ WAV · tempo · medidor · mensagens</div>
+  <div class="grafico"><b>Gráfico tempo × altura</b>As camadas desenhadas como polígonos coloridos, com o cursor de reprodução em vermelho.</div>
+  <div><b>Faixas de automação</b>Contornos que fazem os parâmetros da camada selecionada variarem no tempo.</div>
+</div>
+
+<h3>3.1 Painel lateral</h3>
+<table>
+  <tr><th>Bloco</th><th>Conteúdo</th></tr>
+  <tr><td><strong>Projeto</strong></td><td>Novo, Abrir…, Salvar; volume master; duração total da composição (s); tempo do reverb (s); <em>Snap altura</em>, que prende os vértices desenhados nos semitons.</td></tr>
+  <tr><td><strong>Ferramentas</strong></td><td>Selecionar, Desenhar, Excluir, Duplicar, Desfazer/Refazer e o zoom: <strong>H−/H+</strong> horizontal, <strong>V−/V+</strong> vertical e <strong>Ajustar</strong>, que enquadra a duração total.</td></tr>
+  <tr><td><strong>Camada selecionada</strong></td><td>Nome, cor, preenchimento, tipo de objeto, volume, ritmo, altura, timbre, envelope, semente, mudo e solo (seções 5 a 9 e 13).</td></tr>
+  <tr><td><strong>Camadas</strong></td><td>Lista de todas as camadas. Clique para selecionar; <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> + clique para somar à seleção.</td></tr>
+  <tr><td><strong>Relações</strong></td><td>Relações entre camadas (seções 11 e 12).</td></tr>
+  <tr><td><strong>Legenda</strong></td><td>As combinações de objeto, timbre e preenchimento usadas no projeto.</td></tr>
+</table>
+
+<h3>3.2 Transporte</h3>
+<table>
+  <tr><th>Botão</th><th>Função</th></tr>
+  <tr><td><strong>▶</strong></td><td>Toca a composição inteira, respeitando mudo e solo.</td></tr>
+  <tr><td><strong>▶ Seleção (n)</strong></td><td>Toca juntas só as camadas selecionadas. O número entre parênteses é quantas são.</td></tr>
+  <tr><td><strong>■</strong></td><td>Para a reprodução.</td></tr>
+  <tr><td><strong>⤓ WAV</strong></td><td>Abre a exportação em WAV (seção 14).</td></tr>
+</table>
+<p>À direita aparecem o tempo atual, o medidor de nível e as mensagens do programa, como “calculando sons (3/8)…”, “ponto removido” ou “salvo”.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="desenho">4. Desenhar e editar camadas</h2>
+
+<h3>4.1 Mouse no gráfico</h3>
+<table>
+  <tr><th>Ação</th><th>Como fazer</th></tr>
+  <tr><td>Desenhar um polígono</td><td>Ferramenta Desenhar: clique em cada vértice; <kbd>Enter</kbd> ou duplo clique fecha; <kbd>Esc</kbd> cancela.</td></tr>
+  <tr><td>Selecionar uma camada</td><td>Ferramenta Selecionar: clique dentro do polígono. Clique fora para limpar a seleção.</td></tr>
+  <tr><td>Seleção múltipla</td><td><kbd>Shift</kbd> ou <kbd>Ctrl</kbd> + clique.</td></tr>
+  <tr><td>Mover a camada</td><td>Arraste por dentro do polígono. Na horizontal, as curvas de automação acompanham a camada.</td></tr>
+  <tr><td>Mover um vértice</td><td>Com uma só camada selecionada, arraste o vértice.</td></tr>
+  <tr><td>Inserir um vértice</td><td>Duplo clique sobre uma aresta da camada selecionada.</td></tr>
+  <tr><td>Excluir um vértice</td><td>Botão direito sobre o vértice. O polígono precisa manter pelo menos três.</td></tr>
+  <tr><td>Excluir a camada</td><td>Botão <strong>Excluir</strong> ou <kbd>Del</kbd>.</td></tr>
+  <tr><td>Duplicar</td><td>Botão <strong>Duplicar</strong> ou <kbd>Ctrl+D</kbd>. A cópia aparece 0,5 s adiante, com as curvas de automação.</td></tr>
+</table>
+
+<h3>4.2 Navegação</h3>
+<table>
+  <tr><th>Roda do mouse</th><th>Efeito</th></tr>
+  <tr><td>Roda</td><td>Rola no tempo.</td></tr>
+  <tr><td><kbd>Ctrl</kbd> + roda</td><td>Zoom horizontal, centrado no mouse.</td></tr>
+  <tr><td><kbd>Alt</kbd> + roda</td><td>Zoom vertical.</td></tr>
+  <tr><td><kbd>Shift</kbd> + roda</td><td>Desloca a região de alturas visível (para o grave ou o agudo).</td></tr>
+</table>
+
+<h3>4.3 Aparência</h3>
+<p><strong>Cor</strong> e <strong>Preenchimento</strong> (hachura, pontos, linhas, xadrez) só mudam o desenho e servem para distinguir as camadas na tela e na legenda.</p>
+
+<div class="note">Todas as edições podem ser desfeitas com <kbd>Ctrl+Z</kbd> e refeitas com <kbd>Ctrl+Y</kbd>; o histórico guarda até 100 passos.</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="objetos">5. Tipos de objeto</h2>
+
+<p>O <strong>Tipo de objeto</strong> define como o polígono vira som. Ao trocar o tipo, o painel mostra só os controles que valem para ele; os outros ficam guardados e voltam se você trocar de novo.</p>
+
+<div class="modes">
+  <div class="mode-card c-nota">
+    <h3>Nota / pontual</h3>
+    <p>Ataques num pulso rítmico. A cada ataque, a altura é sorteada dentro da seção vertical do polígono naquele instante. Usa ritmo, altura, envelope e todos os timbres.</p>
+  </div>
+  <div class="mode-card c-gliss">
+    <h3>Glissando / trajetória</h3>
+    <p>Um feixe de trajetórias contínuas entre as bordas do polígono. Cada trajetória mantém uma posição fixa na altura da área. Com <strong>Densidade = 2</strong>, soam só as bordas. Ignora ritmo, envelope e quantização.</p>
+  </div>
+  <div class="mode-card c-massa">
+    <h3>Massa sonora</h3>
+    <p>Preenche toda a área do polígono. O material tem altura fixa e só soa onde está dentro da área: o polígono funciona como uma máscara. Usa a quantização (grade de alturas), mas não o ritmo, o envelope nem a série.</p>
+  </div>
+  <div class="mode-card c-esculp">
+    <h3>Espectro esculpido</h3>
+    <p>Um som base estático (Aditiva ou FM), que dura todo o objeto, filtrado pela forma do polígono. Cada parcial soa enquanto sua frequência está dentro da área. <strong>Suavidade da borda</strong> (ms) define o ataque e o release de cada parcial ao entrar e sair.</p>
+  </div>
+</div>
+
+<div class="note">Glissando, Massa sonora, Espectro esculpido e notas granulares com arquivo de áudio são <strong>pré-calculados</strong>. Depois de uma mudança, o próximo ▶ mostra “calculando sons…” antes de tocar.</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="ritmo">6. Ritmo e duração <small style="color:#9a9a9a">(Nota)</small></h2>
+
+<table>
+  <tr><th>Controle</th><th>Significado</th></tr>
+  <tr><td><strong>Pulso (s)</strong> / <strong>Andamento (BPM)</strong></td><td>Dois modos de dar o mesmo valor: mudar um atualiza o outro (pulso = 60 / BPM).</td></tr>
+  <tr><td><strong>Densidade (ev/pulso)</strong></td><td>Divide o pulso: o passo rítmico é pulso ÷ densidade. Densidade 2 = dois ataques por pulso.</td></tr>
+  <tr><td><strong>Padrão rítmico</strong></td><td>Sequência cíclica de <code>1</code> (ataque) e <code>0</code> (pausa), aplicada passo a passo. Ex.: <code>1,0,1,1</code>.</td></tr>
+  <tr><td><strong>Multiplicador de duração</strong></td><td>Duração de cada evento = passo × multiplicador. Acima de 1, as notas se sobrepõem.</td></tr>
+  <tr><td><strong>Aleatoriedade da duração (%)</strong></td><td>0% = duração fixa; 100% = variação simétrica de 0 a 2× o valor nominal.</td></tr>
+</table>
+<p>Abaixo do padrão, um resumo mostra o passo e a duração nominal resultantes. Notas que ultrapassariam o fim do polígono são encurtadas.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="altura">7. Altura</h2>
+
+<p>Na Nota, a <strong>quantização</strong> prende as alturas sorteadas a uma grade; na Massa sonora, define a grade de alturas que preenche a área. Glissando e Espectro esculpido não usam quantização.</p>
+
+<table>
+  <tr><th>Quantização</th><th>Efeito</th></tr>
+  <tr><td><strong>Livre</strong></td><td>Alturas contínuas (na Massa sonora, grade de quarto de tom).</td></tr>
+  <tr><td><strong>Semitons</strong></td><td>Alturas temperadas.</td></tr>
+  <tr><td><strong>Conjunto de classes</strong></td><td>Só as classes de altura marcadas (0 = C … 11 = B), em qualquer oitava.</td></tr>
+  <tr><td><strong>Série de alturas</strong> <em>(só Nota)</em></td><td>Os ataques seguem, em ciclo, a série digitada.</td></tr>
+</table>
+
+<h3>7.1 Série de alturas</h3>
+<p>Digite os elementos separados por vírgula. São aceitos:</p>
+<ul>
+  <li>nomes de nota: <code>C3</code>, <code>C#3</code>, <code>Bb2</code>, ou solfejo, como <code>do3</code>, <code>mib4</code>, <code>fa#2</code>. <strong>C3 = dó central</strong> (MIDI 60);</li>
+  <li>números MIDI, inclusive microtonais: <code>60</code>, <code>60.5</code>;</li>
+  <li>frequências: <code>440hz</code>;</li>
+  <li><code>*</code>: altura livre (sorteio normal da camada) naquela posição.</li>
+</ul>
+<table>
+  <tr><th>Modo</th><th>Efeito</th></tr>
+  <tr><td><strong>Alturas absolutas</strong></td><td>Cada nota soa na oitava escrita.</td></tr>
+  <tr><td><strong>Classes de altura</strong></td><td>Só a classe conta. A oitava é a <em>mais próxima da anterior</em> ou <em>aleatória</em>.</td></tr>
+</table>
+<div class="warn">A altura final precisa caber no polígono. Quando a nota da série cai fora da área naquele instante, o programa a ajusta (por oitava ou para a altura possível mais próxima). As relações mostram quantos ajustes houve.</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="timbre">8. Timbre</h2>
+
+<table>
+  <tr><th>Timbre</th><th>Parâmetros</th><th>Observações</th></tr>
+  <tr><td><strong>Senoidal</strong></td><td>—</td><td>Tom puro.</td></tr>
+  <tr><td><strong>Aditiva</strong></td><td>Harmônicos (1–32); Inclinação</td><td>Soma de harmônicos; quanto maior a inclinação, mais rápido caem as amplitudes dos harmônicos agudos.</td></tr>
+  <tr><td><strong>FM simples</strong></td><td>Razão; Índice</td><td>Uma portadora e uma moduladora. A <strong>razão</strong> (moduladora ÷ portadora) define onde ficam as bandas laterais. O <strong>índice</strong> define quanta energia vai para elas (brilho).</td></tr>
+  <tr><td><strong>Granular</strong></td><td>Material; Duração do grão (ms); Suavização (%); Aleatoriedade (%); Sobreposição (Nota) ou Densidade (Glissando, Massa)</td><td>Grãos de senoide ou de um arquivo de áudio (seção 15). Suavização 100% = grão triangular; 0% = retangular.</td></tr>
+  <tr><td><strong>Ruído filtrado</strong></td><td>Q do filtro (Nota); Largura da banda em semitons (Glissando)</td><td>Na Massa sonora, ruído branco limitado à área do polígono.</td></tr>
+</table>
+
+<h3>8.1 Granular com arquivo de áudio</h3>
+<ul>
+  <li><strong>Arquivo:</strong> escolha na lista da pasta <code>audios/</code>. O botão <strong>↻</strong> atualiza a lista, e o tocador embaixo permite ouvir o arquivo original.</li>
+  <li><strong>Transpor grãos para a altura-alvo:</strong> cada grão é transposto para que a frequência dominante do trecho caia na altura pedida. Desligado, só a filtragem delimita o polígono, e o nível pode ficar baixo ou chegar ao silêncio.</li>
+  <li><strong>Velocidade do percurso (%):</strong> velocidade do cursor que percorre o arquivo, em vaivém.</li>
+  <li><strong>Aleatoriedade da posição (%):</strong> desvio aleatório do ponto de leitura de cada grão.</li>
+</ul>
+
+<h3>8.2 Timbre no Espectro esculpido</h3>
+<p>O Espectro esculpido aceita só <strong>Aditiva</strong> e <strong>FM</strong>.</p>
+<p><strong>Aditiva:</strong> duas formas que se somam, e pelo menos uma fica ligada:</p>
+<ul>
+  <li><strong>Original:</strong> fundamental f1 e harmônicos f1·h (até 256), com inclinação e nível próprios;</li>
+  <li><strong>Espelho:</strong> parte da fundamental f2 e desce. O espelhamento <em>A · intervalos</em> usa f2/h (os intervalos da série harmônica invertidos); o <em>B · Hz</em> usa f2 − (h−1)·f1 (as mesmas distâncias em Hz, para baixo).</li>
+</ul>
+<p><strong>FM:</strong> a <strong>Referência</strong> pode ser:</p>
+<ul>
+  <li><em>Portadora:</em> o valor em Hz é a própria portadora;</li>
+  <li><em>Centro do espectro:</em> o valor em Hz é o centroide das bandas, e o programa calcula a portadora necessária, mostrada abaixo do campo.</li>
+</ul>
+<p>As frequências ficam em <strong>Automático (do polígono)</strong> ou são digitadas em Hz. No automático:</p>
+<ul>
+  <li>f1 = frequência mais grave do polígono;</li>
+  <li>f2 = a mais aguda;</li>
+  <li>referência da FM = média das duas.</li>
+</ul>
+<p>Ao lado de cada frequência aparece o nome da nota, com o desvio em cents.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="envelope">9. Envelope e aleatoriedade</h2>
+
+<h3>9.1 Envelope ADSR <small style="color:#9a9a9a">(Nota)</small></h3>
+<p><strong>A, D, S</strong> e <strong>R</strong> são porcentagens da duração de cada nota (ataque, decaimento, sustentação, release). <strong>Nível de sustain</strong> vai de 0 a 1. O desenho acima dos campos mostra a forma resultante.</p>
+<p><strong>Rigor (%):</strong> com 100%, todas as notas têm o mesmo envelope. Abaixo disso, cada nota recebe uma variação aleatória das proporções e do nível, maior quanto menor o rigor.</p>
+
+<h3>9.2 Semente</h3>
+<p>Todo sorteio da camada (alturas, durações, envelopes, grãos, relações) depende da <strong>semente</strong>. A mesma semente produz sempre o mesmo resultado, e o projeto soa igual em qualquer computador. O botão 🎲 sorteia outra semente.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="faixas">10. Faixas de automação</h2>
+
+<p>Abaixo do gráfico ficam as faixas de automação da camada selecionada. Cada faixa mostra o <strong>contorno</strong> de um parâmetro ao longo do tempo. <strong>Sem contorno, vale o valor do painel</strong>, mostrado como uma linha tracejada.</p>
+
+<h3>10.1 Organizar as faixas</h3>
+<ul>
+  <li>Cada camada tem de 1 a 6 faixas; o padrão é dinâmica, pan e reverb.</li>
+  <li>Escolha o parâmetro no seletor à esquerda de cada faixa. Um parâmetro já usado em outra faixa aparece indisponível.</li>
+  <li>Marcas no seletor: <strong>●</strong> = o parâmetro tem curva; <strong>○</strong> = tem curva, mas desligada.</li>
+  <li><strong>+ faixa</strong> acrescenta uma faixa; <strong>×</strong> remove a faixa.</li>
+</ul>
+<div class="warn">Remover a faixa (×) <strong>não</strong> apaga nem desliga a curva: ela some da tela, mas continua agindo no som. Para isso, use o ⚙ (seção 10.4).</div>
+
+<h3>10.2 Desenhar o contorno</h3>
+<table>
+  <tr><th>Ação</th><th>Como fazer</th></tr>
+  <tr><td>Criar um ponto</td><td>Clique na faixa, dentro do intervalo de tempo do polígono. A área fora dele fica sombreada.</td></tr>
+  <tr><td>Mover um ponto</td><td>Arraste.</td></tr>
+  <tr><td>Curva suave / linear</td><td>Duplo clique no ponto. O trecho que sai de um ponto suave segue uma curva em S; o ponto ganha um anel.</td></tr>
+  <tr><td>Apagar um ponto</td><td>Botão direito sobre o ponto, ou selecione e tecle <kbd>Del</kbd>.</td></tr>
+</table>
+<p>Antes do primeiro ponto e depois do último, vale o valor da extremidade. Parâmetros de frequência e de razão usam escala logarítmica: a curva reta na tela corresponde a uma variação por intervalos iguais.</p>
+
+<h3>10.3 Parâmetros disponíveis</h3>
+<table>
+  <tr><th>Grupo</th><th>Parâmetros</th><th>Vale para</th></tr>
+  <tr><td><strong>Gerais</strong></td><td>Dinâmica · Pan · Reverb · Filtro passa-baixa · Filtro passa-alta · Q dos filtros</td><td>Todas as camadas.</td></tr>
+  <tr><td><strong>FM</strong></td><td>Razão · Índice</td><td>Timbre FM.</td></tr>
+  <tr><td></td><td>Portadora / Centro do espectro</td><td>FM no Espectro esculpido.</td></tr>
+  <tr><td><strong>Aditiva</strong></td><td>Nº de harmônicos · Inclinação</td><td>Timbre Aditiva.</td></tr>
+  <tr><td></td><td>Fundamental, nível, harmônicos e inclinação de cada forma (original e espelho)</td><td>Aditiva no Espectro esculpido.</td></tr>
+  <tr><td><strong>Granular</strong></td><td>Duração do grão · Suavização · Aleatoriedade</td><td>Timbre Granular.</td></tr>
+  <tr><td></td><td>Sobreposição (Nota) · Densidade (Glissando, Massa)</td><td>Conforme o objeto.</td></tr>
+  <tr><td></td><td>Velocidade do percurso · Aleatoriedade da posição</td><td>Material “Arquivo de áudio”.</td></tr>
+  <tr><td><strong>Ruído</strong></td><td>Q do filtro</td><td>Ruído filtrado em Nota. Nos outros objetos, a largura da banda já vem do polígono.</td></tr>
+</table>
+<p>Se você trocar o timbre ou o objeto e o parâmetro de uma faixa deixar de valer, a faixa fica <strong>inativa</strong>: a curva continua guardada e volta a agir quando o parâmetro voltar a existir.</p>
+<p>Na Aditiva, o número de harmônicos pode ser fracionário na curva: o último harmônico entra e sai gradualmente, sem saltos.</p>
+<p>Os filtros passa-baixa e passa-alta só entram na cadeia de áudio quando a camada tem curva ligada para eles. Sem curva, o som não passa por nenhum filtro.</p>
+
+<h3>10.4 O diálogo ⚙</h3>
+<table>
+  <tr><th>Opção</th><th>Função</th></tr>
+  <tr><td><strong>Mín. / Máx.</strong></td><td>Escala vertical da faixa, dentro dos limites do parâmetro. Só muda a visualização: os valores da curva ficam como estão.</td></tr>
+  <tr><td><strong>Curva ligada</strong></td><td>Desmarcada, a curva fica guardada e aparece tracejada e apagada, com o aviso “curva desligada”, e o som usa o valor do painel. O ⚙ fica laranja. Marque de novo para reativar.</td></tr>
+  <tr><td><strong>Ímã</strong> <em>(razão da FM)</em></td><td>Prende os pontos em razões simples p/q (q ≤ 4), como 3/2 ou 5/4, inclusive os pontos já existentes.</td></tr>
+  <tr><td><strong>Escala padrão</strong></td><td>Volta Mín./Máx. ao padrão do parâmetro.</td></tr>
+  <tr><td><strong>Apagar curva</strong></td><td>Remove todos os pontos (pode ser desfeito com <kbd>Ctrl+Z</kbd>).</td></tr>
+</table>
+
+<div class="note">Na FM do Espectro esculpido com referência <em>Centro do espectro</em>, variar a razão ou o índice muda o timbre, mas o centroide continua onde está: a portadora é recalculada a cada instante.</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="relacoes">11. Relações entre camadas</h2>
+
+<p>Uma relação faz uma ou mais camadas <strong>dependentes</strong> seguirem uma camada de <strong>referência</strong>. A referência não muda; só as dependentes são ajustadas.</p>
+<ol>
+  <li>Selecione duas ou mais camadas. <strong>A primeira selecionada é a referência.</strong></li>
+  <li>Clique em <strong>+ Nova relação</strong>.</li>
+  <li>Ative cada aspecto com o botão <strong>—/✓</strong> e regule a porcentagem.</li>
+</ol>
+
+<table>
+  <tr><th>Aspecto</th><th>O que faz</th></tr>
+  <tr><td><strong>Ritmo</strong></td><td>Desloca ataques da dependente para coincidir com ataques próximos da referência (até 0,25 s de distância).</td></tr>
+  <tr><td><strong>Direção</strong></td><td>Faz o movimento melódico da dependente (sobe, desce, repete) seguir o da referência.</td></tr>
+  <tr><td><strong>Intervalar</strong></td><td>Faz os intervalos melódicos da dependente reproduzirem os da referência.</td></tr>
+  <tr><td><strong>Harmônico</strong></td><td>Controla os intervalos verticais entre as duas camadas (seção 12).</td></tr>
+</table>
+<p>A porcentagem é a chance de cada evento ser corrigido. Abaixo de cada relação aparece o valor <strong>atingido</strong> e os ajustes feitos:</p>
+<ul>
+  <li>notas transpostas por oitava;</li>
+  <li>notas realocadas para caber no polígono;</li>
+  <li>notas descartadas.</li>
+</ul>
+<p>Para remover uma relação, use o botão <em>remover</em> dela, ou selecione-a na lista e clique em <strong>− Remover</strong>.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="harmonica">12. Relação harmônica</h2>
+
+<p>A relação harmônica está disponível entre camadas do tipo <strong>Nota</strong>. Ela segue as regras do programa <a href="https://rogerioconstante.github.io/tratamentos-de-dissonancia/">Tratamentos de Dissonância</a>. O <strong>rigor (%)</strong> é a proporção das violações que são corrigidas.</p>
+
+<h3>12.1 Modos</h3>
+<table>
+  <tr><th>Modo</th><th>Regra</th></tr>
+  <tr><td><strong>1 · Livre</strong></td><td>Não corrige nada; só mostra a estatística dos intervalos.</td></tr>
+  <tr><td><strong>2 · Simultâneos desejáveis</strong></td><td>Ataques simultâneos devem formar intervalos desejáveis.</td></tr>
+  <tr><td><strong>3 · Dissonâncias tratadas</strong></td><td>Todo intervalo não desejável precisa de um tratamento de dissonância permitido.</td></tr>
+  <tr><td><strong>4 · Tudo consonante</strong></td><td>Todo intervalo deve ser desejável.</td></tr>
+</table>
+
+<h3>12.2 Detalhes</h3>
+<p>Clique na relação para abrir os detalhes.</p>
+<ul>
+  <li><strong>Intervalos:</strong> clique para marcar cada classe (0 a 11 semitons) como desejável (verde) ou não desejável (vermelho). O padrão é uníssono/8ª, 3ªs, 5ªJ e 6ªs.</li>
+  <li><strong>Microtom ±¢:</strong> desvio máximo para arredondar um intervalo ao semitom. Acima disso, o intervalo é indefinido e conta como não desejável.</li>
+  <li><strong>Simultâneo ms:</strong> diferença máxima entre dois ataques para serem considerados simultâneos.</li>
+</ul>
+
+<h3>12.3 Tratamentos (modo 3)</h3>
+<table>
+  <tr><th>Situação</th><th>Tratamentos</th></tr>
+  <tr><td><strong>Tempo fraco</strong> — a dependente ataca sobre nota da referência</td><td>Nota de passagem · Bordadura · Grupo de notas de passagem · Bordadura dupla · Cambiata · Escapada · Antecipação</td></tr>
+  <tr><td><strong>Acentuadas</strong> — ataques simultâneos</td><td>Nota de passagem acentuada · Bordadura acentuada · Apojatura</td></tr>
+  <tr><td><strong>Ligadura</strong> — a referência ataca sobre nota da dependente</td><td>Suspensão · Retardo · Suspensão e Retardo com resolução interrompida</td></tr>
+</table>
+
+<h3>12.4 Restrições extras (qualquer modo)</h3>
+<ul>
+  <li><strong>5ªs/8ªs paralelas:</strong> proíbe chegar a uma 5ª ou 8ª/uníssono vindo da mesma classe, com as duas vozes em movimento.</li>
+  <li><strong>5ªs/8ªs ocultas:</strong> proíbe chegar a uma 5ª ou 8ª por movimento direto com a voz superior saltando.</li>
+  <li><strong>Cruzamento de vozes:</strong> mantém a dependente do mesmo lado (acima ou abaixo) da referência.</li>
+</ul>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="reproducao">13. Reprodução, mudo e solo</h2>
+<ul>
+  <li><strong>Mudo:</strong> a camada não soa. Ela continua visível, em cinza claro, e pode ser selecionada para desmutar.</li>
+  <li><strong>Solo:</strong> se alguma camada estiver em solo, só as camadas em solo soam no ▶.</li>
+  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo.</li>
+  <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume.</li>
+</ul>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="projeto">14. Projetos e exportação WAV</h2>
+
+<h3>14.1 Salvar e abrir</h3>
+<ul>
+  <li><strong>Salvar</strong> (<kbd>Ctrl+S</kbd>) baixa o projeto como arquivo <code>.json</code>.</li>
+  <li><strong>Abrir…</strong> (<kbd>Ctrl+O</kbd>) carrega um projeto salvo.</li>
+  <li><strong>Novo</strong> descarta o projeto atual, depois de pedir confirmação.</li>
+  <li>O programa também salva automaticamente no navegador, e o trabalho reaparece ao reabrir a página. Para guardar de verdade, use <strong>Salvar</strong>.</li>
+</ul>
+<div class="warn">Projetos com granular de arquivo guardam só o <em>nome</em> do arquivo de áudio. Para soar em outro computador, o arquivo precisa estar na pasta <code>audios/</code> de lá.</div>
+
+<h3>14.2 Exportar WAV</h3>
+<p>Clique em <strong>⤓ WAV</strong> (<kbd>Ctrl+E</kbd>) e escolha:</p>
+<ul>
+  <li>o nome do arquivo;</li>
+  <li>a profundidade: 16 ou 24 bits;</li>
+  <li>a taxa de amostragem: 44,1 ou 48 kHz;</li>
+  <li>o escopo: <em>toda a composição</em> ou <em>somente as camadas selecionadas</em>.</li>
+</ul>
+<p>A exportação é calculada mais rápido que o tempo real, com barra de progresso. O arquivo tem a duração total do projeto mais 2 s, para a cauda do reverb.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="amostras">15. Amostras de áudio</h2>
+<p>Coloque arquivos de áudio (<code>.wav</code>, <code>.flac</code>, <code>.mp3</code>, <code>.ogg</code>…) na pasta <code>audios/</code> e clique em <strong>↻</strong> no painel do timbre Granular. Com o servidor local, a lista é lida automaticamente. Na versão publicada, ela vem do arquivo <code>audios/lista.json</code>.</p>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="atalhos">16. Atalhos</h2>
+<table>
+  <tr><th>Tecla</th><th>Ação</th></tr>
+  <tr><td><kbd>V</kbd> / <kbd>P</kbd></td><td>Ferramenta Selecionar / Desenhar</td></tr>
+  <tr><td><kbd>Espaço</kbd></td><td>Tocar</td></tr>
+  <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Fechar o polígono / cancelar o desenho; <kbd>Esc</kbd> também fecha o diálogo ⚙</td></tr>
+  <tr><td><kbd>Del</kbd></td><td>Excluir a seleção (ou o ponto de automação selecionado)</td></tr>
+  <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicar</td></tr>
+  <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></td><td>Desfazer / refazer</td></tr>
+  <tr><td><kbd>Ctrl+S</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+E</kbd></td><td>Salvar / abrir / exportar WAV</td></tr>
+  <tr><td>Duplo clique na aresta</td><td>Inserir vértice</td></tr>
+  <tr><td>Botão direito no vértice</td><td>Excluir vértice</td></tr>
+  <tr><td>Duplo clique no ponto da faixa</td><td>Alternar curva suave / linear</td></tr>
+  <tr><td>Botão direito no ponto da faixa</td><td>Apagar ponto</td></tr>
+</table>
+
+<!-- ══════════════════════════════════════════════ -->
+<h2 id="faq">17. Perguntas frequentes</h2>
+
+<h3>Cliquei em ▶ e não ouço nada.</h3>
+<p>Verifique, nesta ordem:</p>
+<ul>
+  <li>se o áudio foi liberado: clique mais uma vez;</li>
+  <li>se a camada não está muda;</li>
+  <li>se nenhuma outra camada está em solo;</li>
+  <li>se o volume da camada e o volume master não estão em zero;</li>
+  <li>se o polígono está dentro da duração total do projeto.</li>
+</ul>
+
+<h3>A reprodução demora para começar.</h3>
+<p>Glissandos, massas sonoras, espectros esculpidos e grãos de arquivo são pré-calculados (“calculando sons…”). O resultado fica guardado, e o cálculo só se repete para o que mudou.</p>
+
+<h3>Mudei um parâmetro no painel e o som não mudou.</h3>
+<p>Provavelmente há uma curva de automação para esse parâmetro: a curva tem prioridade sobre o painel. Procure o ● no seletor das faixas. Apague a curva ou desligue-a no ⚙.</p>
+
+<h3>Apaguei a faixa, mas o efeito continua.</h3>
+<p>O × remove só a faixa da tela. A curva continua valendo: para tirá-la, use <strong>Apagar curva</strong> ou desmarque <strong>Curva ligada</strong> no ⚙.</p>
+
+<h3>A relação não chega à porcentagem pedida.</h3>
+<p>As notas corrigidas ainda precisam caber no polígono da dependente e respeitar a quantização. Quando não há altura possível, a nota fica como está ou é descartada. Polígonos mais largos e quantizações menos restritas dão mais margem.</p>
+
+<h3>A relação harmônica não aparece.</h3>
+<p>Ela só existe quando a referência e pelo menos uma dependente são do tipo <strong>Nota</strong>.</p>
+
+<hr>
+<p style="text-align:center; color:#555; font-size:13px;">
+  Polifonia Eletroacústica · UFRJ / Projeto Harmonia e Contraponto<br>
+  Prof. Rogério Tavares Constante &mdash; código livre sob a licença GPL-3.0
+</p>
+
+</div>
+</body>
+</html>
