@@ -74,11 +74,21 @@
 
   hr { border:none; border-top:1px solid #333; margin:28px 0; }
 
+  /* Capturas de tela */
+  figure { margin:14px 0 22px; text-align:center; }
+  figure img { max-width:100%; height:auto; border:1px solid #3a3a3a; border-radius:6px; display:inline-block; }
+  figcaption { font-size:12.5px; color:#8a8a8a; margin-top:6px; font-style:italic; line-height:1.5; }
+  figure.lateral { float:right; width:300px; margin:4px 0 16px 22px; }
+  h2 { clear:both; }
+  table.ao-lado { width:auto; }
+  h2.flui { clear:none; }
+
   @media (max-width:600px) {
     .modes { grid-template-columns:1fr; }
     .sumario { columns:1; }
     .tela { grid-template-columns:1fr; }
     .tela .painel { grid-row:auto; }
+    figure.lateral { float:none; width:auto; margin:14px 0 22px; }
     table { font-size:13px; }
     td, th { padding:6px 8px; }
   }
@@ -152,6 +162,8 @@
 
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="tela">3. A tela</h2>
+
+<figure><img src="manual-img/tela-geral.png" alt="Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora e Espectro esculpido. Embaixo, as faixas de automação da Melodia."><figcaption>Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora e Espectro esculpido. Embaixo, as faixas de automação da Melodia.</figcaption></figure>
 
 <div class="tela">
   <div class="painel"><b>Painel lateral</b>Projeto · Ferramentas · Camada selecionada · Camadas · Relações · Legenda · Atalhos</div>
@@ -241,7 +253,9 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="ritmo">6. Ritmo e duração <small style="color:#9a9a9a">(Nota)</small></h2>
 
-<table>
+<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: ritmo, altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: ritmo, altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
+
+<table class="ao-lado">
   <tr><th>Controle</th><th>Significado</th></tr>
   <tr><td><strong>Pulso (s)</strong> / <strong>Andamento (BPM)</strong></td><td>Dois modos de dar o mesmo valor: mudar um atualiza o outro (pulso = 60 / BPM).</td></tr>
   <tr><td><strong>Densidade (ev/pulso)</strong></td><td>Divide o pulso: o passo rítmico é pulso ÷ densidade. Densidade 2 = dois ataques por pulso.</td></tr>
@@ -252,11 +266,11 @@
 <p>Abaixo do padrão, um resumo mostra o passo e a duração nominal resultantes. Notas que ultrapassariam o fim do polígono são encurtadas.</p>
 
 <!-- ══════════════════════════════════════════════ -->
-<h2 id="altura">7. Altura</h2>
+<h2 id="altura" class="flui">7. Altura</h2>
 
 <p>Na Nota, a <strong>quantização</strong> prende as alturas sorteadas a uma grade; na Massa sonora, define a grade de alturas que preenche a área. Glissando e Espectro esculpido não usam quantização.</p>
 
-<table>
+<table class="ao-lado">
   <tr><th>Quantização</th><th>Efeito</th></tr>
   <tr><td><strong>Livre</strong></td><td>Alturas contínuas (na Massa sonora, grade de quarto de tom).</td></tr>
   <tr><td><strong>Semitons</strong></td><td>Alturas temperadas.</td></tr>
@@ -272,7 +286,7 @@
   <li>frequências: <code>440hz</code>;</li>
   <li><code>*</code>: altura livre (sorteio normal da camada) naquela posição.</li>
 </ul>
-<table>
+<table class="ao-lado">
   <tr><th>Modo</th><th>Efeito</th></tr>
   <tr><td><strong>Alturas absolutas</strong></td><td>Cada nota soa na oitava escrita.</td></tr>
   <tr><td><strong>Classes de altura</strong></td><td>Só a classe conta. A oitava é a <em>mais próxima da anterior</em> ou <em>aleatória</em>.</td></tr>
@@ -300,6 +314,7 @@
 </ul>
 
 <h3>8.2 Timbre no Espectro esculpido</h3>
+<figure class="lateral"><img src="manual-img/painel-esculpido.png" alt="Espectro esculpido com FM, referência no centro do espectro em modo automático; abaixo do campo, a portadora resultante."><figcaption>Espectro esculpido com FM, referência no centro do espectro em modo automático; abaixo do campo, a portadora resultante.</figcaption></figure>
 <p>O Espectro esculpido aceita só <strong>Aditiva</strong> e <strong>FM</strong>.</p>
 <p><strong>Aditiva:</strong> duas formas que se somam, e pelo menos uma fica ligada:</p>
 <ul>
@@ -333,6 +348,8 @@
 <h2 id="faixas">10. Faixas de automação</h2>
 
 <p>Abaixo do gráfico ficam as faixas de automação da camada selecionada. Cada faixa mostra o <strong>contorno</strong> de um parâmetro ao longo do tempo. <strong>Sem contorno, vale o valor do painel</strong>, mostrado como uma linha tracejada.</p>
+
+<figure><img src="manual-img/faixas.png" alt="Quatro faixas de uma camada FM: dinâmica, razão (com ímã), índice (curva desligada, tracejada) e passa-baixa. A área cinza fica fora do intervalo do polígono."><figcaption>Quatro faixas de uma camada FM: dinâmica, razão (com ímã), índice (curva desligada, tracejada) e passa-baixa. A área cinza fica fora do intervalo do polígono.</figcaption></figure>
 
 <h3>10.1 Organizar as faixas</h3>
 <ul>
@@ -371,7 +388,8 @@
 <p>Os filtros passa-baixa e passa-alta só entram na cadeia de áudio quando a camada tem curva ligada para eles. Sem curva, o som não passa por nenhum filtro.</p>
 
 <h3>10.4 O diálogo ⚙</h3>
-<table>
+<figure class="lateral"><img src="manual-img/dialogo-faixa.png" alt="Diálogo ⚙ da faixa do índice da FM, com a curva desligada."><figcaption>Diálogo ⚙ da faixa do índice da FM, com a curva desligada.</figcaption></figure>
+<table class="ao-lado">
   <tr><th>Opção</th><th>Função</th></tr>
   <tr><td><strong>Mín. / Máx.</strong></td><td>Escala vertical da faixa, dentro dos limites do parâmetro. Só muda a visualização: os valores da curva ficam como estão.</td></tr>
   <tr><td><strong>Curva ligada</strong></td><td>Desmarcada, a curva fica guardada e aparece tracejada e apagada, com o aviso “curva desligada”, e o som usa o valor do painel. O ⚙ fica laranja. Marque de novo para reativar.</td></tr>
@@ -410,10 +428,12 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="harmonica">12. Relação harmônica</h2>
 
+<figure class="lateral"><img src="manual-img/relacoes.png" alt="Relação Melodia → Contraponto: ritmo 60%, direção 40% e harmônica no modo 3, com os detalhes abertos."><figcaption>Relação Melodia → Contraponto: ritmo 60%, direção 40% e harmônica no modo 3, com os detalhes abertos.</figcaption></figure>
+
 <p>A relação harmônica está disponível entre camadas do tipo <strong>Nota</strong>. Ela segue as regras do programa <a href="https://rogerioconstante.github.io/tratamentos-de-dissonancia/">Tratamentos de Dissonância</a>. O <strong>rigor (%)</strong> é a proporção das violações que são corrigidas.</p>
 
 <h3>12.1 Modos</h3>
-<table>
+<table class="ao-lado">
   <tr><th>Modo</th><th>Regra</th></tr>
   <tr><td><strong>1 · Livre</strong></td><td>Não corrige nada; só mostra a estatística dos intervalos.</td></tr>
   <tr><td><strong>2 · Simultâneos desejáveis</strong></td><td>Ataques simultâneos devem formar intervalos desejáveis.</td></tr>
@@ -430,7 +450,7 @@
 </ul>
 
 <h3>12.3 Tratamentos (modo 3)</h3>
-<table>
+<table class="ao-lado">
   <tr><th>Situação</th><th>Tratamentos</th></tr>
   <tr><td><strong>Tempo fraco</strong> — a dependente ataca sobre nota da referência</td><td>Nota de passagem · Bordadura · Grupo de notas de passagem · Bordadura dupla · Cambiata · Escapada · Antecipação</td></tr>
   <tr><td><strong>Acentuadas</strong> — ataques simultâneos</td><td>Nota de passagem acentuada · Bordadura acentuada · Apojatura</td></tr>
@@ -466,6 +486,7 @@
 <div class="warn">Projetos com granular de arquivo guardam só o <em>nome</em> do arquivo de áudio. Para soar em outro computador, o arquivo precisa estar na pasta <code>audios/</code> de lá.</div>
 
 <h3>14.2 Exportar WAV</h3>
+<figure class="lateral"><img src="manual-img/exportar.png" alt="Diálogo de exportação."><figcaption>Diálogo de exportação.</figcaption></figure>
 <p>Clique em <strong>⤓ WAV</strong> (<kbd>Ctrl+E</kbd>) e escolha:</p>
 <ul>
   <li>o nome do arquivo;</li>
