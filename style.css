@@ -152,6 +152,7 @@ body { display: flex; height: 100vh; overflow: hidden; }
 }
 #transporte button:hover { background: #454545; }
 #transporte button:disabled { opacity: 0.45; cursor: default; }
+#transporte button.ativo { background: #4a7fb5; border-color: #5a8fc5; color: #fff; }
 #btnPlay, #btnStop { width: 32px; padding: 0; font-size: 13px; }
 #tempoAtual { font-variant-numeric: tabular-nums; color: #9a9a9a; font-size: 12px; min-width: 60px; }
 #medidor {

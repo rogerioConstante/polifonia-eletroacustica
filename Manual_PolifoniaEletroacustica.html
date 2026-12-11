@@ -190,6 +190,7 @@
   <tr><td><strong>▶ Seleção (n)</strong></td><td>Toca juntas só as camadas selecionadas. O número entre parênteses é quantas são.</td></tr>
   <tr><td><strong>■</strong></td><td>Para a reprodução.</td></tr>
   <tr><td><strong>⤓ WAV</strong></td><td>Abre a exportação em WAV (seção 14).</td></tr>
+  <tr><td><strong>⇥ Seguir</strong></td><td>Liga/desliga o acompanhamento do cursor: durante a reprodução, a tela corre e o cursor fica no centro (seção 13). Fica azul quando ligado.</td></tr>
 </table>
 <p>À direita aparecem o tempo atual, o medidor de nível e as mensagens do programa, como “calculando sons (3/8)…”, “ponto removido” ou “salvo”.</p>
 
@@ -469,7 +470,8 @@
 <ul>
   <li><strong>Mudo:</strong> a camada não soa. Ela continua visível, em cinza claro, e pode ser selecionada para desmutar.</li>
   <li><strong>Solo:</strong> se alguma camada estiver em solo, só as camadas em solo soam no ▶.</li>
-  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo.</li>
+  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual ao <em>tempo de reverb</em> do projeto + 0,5 s, para o reverb terminar sem corte. Durante a cauda, o cursor fica parado no fim da seleção.</li>
+  <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
   <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume.</li>
 </ul>
 
@@ -505,7 +507,8 @@
 <table>
   <tr><th>Tecla</th><th>Ação</th></tr>
   <tr><td><kbd>V</kbd> / <kbd>P</kbd></td><td>Ferramenta Selecionar / Desenhar</td></tr>
-  <tr><td><kbd>Espaço</kbd></td><td>Tocar</td></tr>
+  <tr><td><kbd>Espaço</kbd></td><td>Tocar / pausar</td></tr>
+  <tr><td><kbd>Home</kbd></td><td>Cursor no início do projeto: tocando, recomeça do início (numa seleção, do início da seleção); pausado ou parado, o próximo ▶ começa do início. A tela volta ao começo.</td></tr>
   <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Fechar o polígono / cancelar o desenho; <kbd>Esc</kbd> também fecha o diálogo ⚙</td></tr>
   <tr><td><kbd>Del</kbd></td><td>Excluir a seleção (ou o ponto de automação selecionado)</td></tr>
   <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicar</td></tr>

@@ -54,7 +54,7 @@ export function initUI(canvasEl) {
   ligarTransporte();
   ligarExportacao();
 
-  motor._onFrame = marcarRender;
+  motor._onFrame = () => { seguirCursor(); marcarRender(); };
   motor._onStatus = setStatus;
   motor._onFim = () => {
     const btnPlay = document.getElementById('btnPlay');
@@ -65,13 +65,17 @@ export function initUI(canvasEl) {
     marcarRender();
   };
 
-  window.__rolarParaTempo = (t) => {
+  // Rola só se o trecho [t, tFim] não estiver inteiro na tela. A margem
+  // é proporcional ao zoom (10% da largura visível), não 0,5 s fixos:
+  // com zoom forte, 0,5 s podia empurrar a camada para fora da tela.
+  window.__rolarParaTempo = (t, tFim = t) => {
     if (typeof t !== 'number' || !isFinite(t)) return;
     const larguraUtil = tamanhoCanvas().W - CALHA_PX;
+    const span = larguraUtil / estado.zoomX;
     const visivelIni = estado.scrollX;
-    const visivelFim = estado.scrollX + larguraUtil / estado.zoomX;
-    if (t < visivelIni || t > visivelFim - 0.5) {
-      estado.scrollX = Math.max(0, t - 0.5);
+    const visivelFim = estado.scrollX + span;
+    if (t < visivelIni || Math.min(tFim, t + span * 0.8) > visivelFim) {
+      estado.scrollX = Math.max(0, t - span * 0.1);
       marcarRender();
     }
   };
@@ -82,8 +86,74 @@ export function initUI(canvasEl) {
   if (restaurou) setStatus('autosave restaurado');
 }
 
+// -------- Seguir o cursor --------
+// Preferência do usuário (não vai no projeto). Com ela ligada, durante a
+// reprodução o cursor anda livre até o meio da tela; daí em diante a tela
+// corre e o cursor fica no centro. Rolar ou dar zoom à mão pausa o
+// acompanhamento até o próximo play.
+const CHAVE_SEGUIR = 'polifonia_seguir_cursor';
+let seguirLigado = false;
+let seguirPausado = false;
+try { seguirLigado = localStorage.getItem(CHAVE_SEGUIR) === '1'; } catch (_) {}
+
+function seguirCursor() {
+  if (!seguirLigado || seguirPausado || !motor.tocando) return;
+  const t = window.__tempoReproducao;
+  if (typeof t !== 'number' || !isFinite(t)) return;
+  const span = (tamanhoCanvas().W - CALHA_PX) / estado.zoomX;
+  if (!(span > 0)) return;
+  // Não passa do fim da composição (sem área vazia depois da duração total).
+  const maxScroll = Math.max(0, estado.projeto.duracaoTotal - span);
+  let novo = estado.scrollX;
+  if (t < estado.scrollX || t > estado.scrollX + span) novo = t - span * 0.1;  // fora da tela
+  else if (t > estado.scrollX + span / 2) novo = t - span / 2;                // passou do meio
+  novo = Math.max(0, Math.min(maxScroll, novo));
+  if (novo !== estado.scrollX) estado.scrollX = novo;
+}
+/** Rolagem ou zoom feitos à mão durante a reprodução. */
+function interacaoManualTela() { if (motor.tocando) seguirPausado = true; }
+
+function ligarSeguir() {
+  const b = document.getElementById('btnSeguir'); if (!b) return;
+  const atualizar = () => {
+    b.classList.toggle('ativo', seguirLigado);
+    b.title = seguirLigado
+      ? 'Seguir o cursor: ligado (a tela corre durante a reprodução)'
+      : 'Seguir o cursor: desligado (a tela fica parada)';
+  };
+  b.onclick = () => {
+    seguirLigado = !seguirLigado;
+    seguirPausado = false;
+    try { localStorage.setItem(CHAVE_SEGUIR, seguirLigado ? '1' : '0'); } catch (_) {}
+    atualizar();
+    setStatus(seguirLigado ? 'seguir o cursor: ligado' : 'seguir o cursor: desligado');
+    marcarRender();
+  };
+  atualizar();
+}
+
+/** Tecla Home: cursor no início do projeto.
+ *  - tocando a composição: recomeça do início;
+ *  - tocando uma seleção: recomeça a seleção (o trecho antes dela é mudo);
+ *  - pausado ou parado: para, e o próximo ▶ começa do início.
+ *  A tela volta ao começo (no caso da seleção, ao início dela). */
+function irParaInicio() {
+  const tocandoSelecao = motor.tocando && motor.modo && motor.modo.somenteCamadaId;
+  if (tocandoSelecao) { document.getElementById('btnPlayCamada').click(); return; }
+  const tocando = motor.tocando;
+  motor.parar();
+  estado.scrollX = 0;
+  if (tocando) document.getElementById('btnPlay').click();
+  else {
+    document.getElementById('btnPlay').textContent = '▶';
+    setStatus('cursor no início');
+  }
+  marcarRender();
+}
+
 // -------- Transporte --------
 function ligarTransporte() {
+  ligarSeguir();
   const btnPlay = document.getElementById('btnPlay');
   const btnPlayCamada = document.getElementById('btnPlayCamada');
   const btnStop = document.getElementById('btnStop');
@@ -92,6 +162,7 @@ function ligarTransporte() {
     try {
       if (motor.tocando) { motor.pausar(); btnPlay.textContent = '▶'; setStatus('pausado'); }
       else {
+        seguirPausado = false;
         const ok = motor.pausado ? await motor.retomar() : await motor.play(0, {});
         if (ok) { btnPlay.textContent = '⏸'; setStatus('tocando' + avisoRender()); }
       }
@@ -102,6 +173,7 @@ function ligarTransporte() {
       const cams = estado.selecao.map(id => camadaPorId(id)).filter(Boolean);
       if (!cams.length) return;
       if (motor.tocando || motor.pausado) motor.parar();
+      seguirPausado = false;
       const ok = await tocarSomenteSelecionada();
       const desc = cams.length === 1
         ? cams[0].nome + ' (relações ignoradas)'
@@ -363,6 +435,7 @@ function ligarAutomacoes() {
   ligarDlgFaixa();
   renderizarFaixas(true);
   const cont = document.getElementById('automacoes'); if (!cont) return;
+  cont.addEventListener('mousedown', soltarFocoCampo);
   cont.addEventListener('mousedown', onAutomacaoMouseDown);
   cont.addEventListener('dblclick', onAutomacaoDblClick);
   cont.addEventListener('contextmenu', e => {
@@ -478,6 +551,8 @@ function setFerramenta(f) {
 let arrasto = null;
 function ligarMouse() {
   canvas.addEventListener('mousedown', onMouseDown);
+  // clicar na tela tira o foco de campos do painel, para Del/atalhos funcionarem
+  canvas.addEventListener('mousedown', soltarFocoCampo);
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
   canvas.addEventListener('dblclick', onDblClick);
@@ -620,6 +695,7 @@ function onDblClick(e) {
 }
 function onWheel(e) {
   e.preventDefault();
+  interacaoManualTela();
   const { x } = posMouse(e);
   if (e.ctrlKey) {
     const tAntes = xParaT(x);
@@ -669,20 +745,42 @@ function pontoEmPoligono(t, f, verts) {
   return dentro;
 }
 
+function soltarFocoCampo() {
+  const a = document.activeElement;
+  if (a && a !== document.body && typeof a.blur === 'function') a.blur();
+}
+function campoDeTexto(el) {
+  const tag = (el.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'select') return true;
+  if (tag !== 'input') return false;
+  const tipo = (el.type || 'text').toLowerCase();
+  return !['checkbox', 'radio', 'button', 'range', 'color'].includes(tipo);
+}
+function pontoAutomacaoValido(sel) {
+  if (!sel || !sel.ponto) return false;
+  const cam = camadaSelecionada();
+  if (!cam || cam.id !== sel.camId) return false;
+  const pts = cam.automacoes && cam.automacoes[sel.tipo];
+  return !!pts && pts.includes(sel.ponto);
+}
 function ligarTeclado() {
   window.addEventListener('keydown', e => {
     const tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (campoDeTexto(e.target)) return;
+      e.preventDefault();
       const sel = estadoAutomacao.selecionada;
-      if (sel && sel.ponto) { removerPontoAutomacao(sel.tipo, sel.ponto); return; }
+      if (pontoAutomacaoValido(sel)) { removerPontoAutomacao(sel.tipo, sel.ponto); return; }
+      estadoAutomacao.selecionada = null;
       excluirSelecao(); return;
     }
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
     if (e.key === 'v' || e.key === 'V') setFerramenta('select');
     else if (e.key === 'p' || e.key === 'P') setFerramenta('draw');
     else if (e.key === 'Enter') fecharPoligono();
     else if (e.key === 'Escape') { estado.desenhando = null; estadoAutomacao.selecionada = null; marcarRender(); }
     else if (e.key === ' ') { e.preventDefault(); document.getElementById('btnPlay').click(); }
+    else if (e.key === 'Home') { e.preventDefault(); irParaInicio(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (undo()) { atualizarPainel(); marcarRender(); } }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); if (redo()) { atualizarPainel(); marcarRender(); } }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicarSelecao(); }
@@ -696,7 +794,8 @@ function ligarTeclado() {
 
 // -------- Ações --------
 function excluirSelecao() {
-  if (!estado.selecao.length) return;
+  if (!estado.selecao.length) { setStatus('nenhuma camada selecionada para excluir'); return; }
+  const n = estado.selecao.length;
   pushUndo();
   estado.projeto.camadas = estado.projeto.camadas.filter(c => !estaSelecionada(c.id));
   estado.projeto.relacoes = estado.projeto.relacoes.filter(r =>
@@ -704,7 +803,9 @@ function excluirSelecao() {
     !r.camadasDependentes.some(id => estado.selecao.includes(id))
   );
   estado.selecao = [];
+  estadoAutomacao.selecionada = null;
   atualizarBotaoCamada(); atualizarPainel(); marcarRender();
+  setStatus(n > 1 ? `${n} camadas excluídas (Ctrl+Z desfaz)` : 'camada excluída (Ctrl+Z desfaz)');
 }
 function duplicarSelecao() {
   if (!estado.selecao.length) return;
@@ -726,11 +827,12 @@ function duplicarSelecao() {
 
 // -------- Zoom --------
 function ligarBotoesZoom() {
-  document.getElementById('btnZoomHMais').onclick = () => { estado.zoomX = Math.min(1000, estado.zoomX * 1.25); marcarRender(); };
-  document.getElementById('btnZoomHMenos').onclick = () => { estado.zoomX = Math.max(10, estado.zoomX / 1.25); marcarRender(); };
-  document.getElementById('btnZoomVMais').onclick = () => { estado.zoomY = Math.min(600, estado.zoomY * 1.15); marcarRender(); };
-  document.getElementById('btnZoomVMenos').onclick = () => { estado.zoomY = Math.max(20, estado.zoomY / 1.15); marcarRender(); };
+  document.getElementById('btnZoomHMais').onclick = () => { interacaoManualTela(); estado.zoomX = Math.min(1000, estado.zoomX * 1.25); marcarRender(); };
+  document.getElementById('btnZoomHMenos').onclick = () => { interacaoManualTela(); estado.zoomX = Math.max(10, estado.zoomX / 1.25); marcarRender(); };
+  document.getElementById('btnZoomVMais').onclick = () => { interacaoManualTela(); estado.zoomY = Math.min(600, estado.zoomY * 1.15); marcarRender(); };
+  document.getElementById('btnZoomVMenos').onclick = () => { interacaoManualTela(); estado.zoomY = Math.max(20, estado.zoomY / 1.15); marcarRender(); };
   document.getElementById('btnFit').onclick = () => {
+    interacaoManualTela();
     estado.scrollX = 0;
     estado.zoomX = (tamanhoCanvas().W - CALHA_PX) / estado.projeto.duracaoTotal;
     estado.zoomY = tamanhoCanvas().H / estado.oitavasVisiveis;

@@ -34,7 +34,13 @@ import { aplicarRelacoes } from './relations.js';
 import { parseSerie } from './serie.js';
 import { versaoArquivo, decodificarArquivo } from './arquivos.js';
 
-export const CAUDA_CAMADA_S = 0;
+/** Cauda do "▶ Seleção": tempo para o reverb terminar depois do fim da
+ *  seleção (tempo de reverb do projeto + 0,5 s). O cursor fica parado no
+ *  fim da seleção enquanto a cauda soa. */
+export function caudaSelecao(projeto) {
+  const rev = projeto && projeto.reverbTempo > 0 ? projeto.reverbTempo : 2;
+  return rev + 0.5;
+}
 
 // ------------------------------------------------------------
 // PRNG
@@ -441,8 +447,23 @@ export function gerarEventosCamada(cam, duracaoTotal) {
 // ------------------------------------------------------------
 // Síntese de um evento
 // ------------------------------------------------------------
+/** Curvas de timbre levadas para o relógio do áudio: os pontos (em tempo
+ *  da partitura) são deslocados de desloc segundos, para que a síntese,
+ *  que trabalha no relógio do áudio, as consulte no instante certo. */
+function deslocarAuto(auto, desloc) {
+  if (!auto || !desloc) return auto;
+  const out = {};
+  for (const [chave, c] of Object.entries(auto)) {
+    out[chave] = { ...c, pts: c.pts.map(p => ({ ...p, t: p.t + desloc })) };
+  }
+  return out;
+}
+
 export function sintetizarEvento(ctx, dest, ev) {
   if (ev._cont) return;  // ver agendarContinuos()
+  if (ev.auto && ev.tMusica != null) {
+    ev = { ...ev, auto: deslocarAuto(ev.auto, ev.t - ev.tMusica) };
+  }
   if (usaArquivo(ev.timbre) && !ev._render) return;  // arquivo indisponível
   const t0 = ev.t;
   const dur = Math.max(0.005, ev.dur);
@@ -903,7 +924,9 @@ export function agendarEventos(ctx, projeto, eventos, grafo, opcoes = {}) {
       if (ev.t < deTempo - 1e-6) continue;
       if (ev.t >= janelaAte) continue;
       const tAbs = inicioCtx + ev.t;
-      try { sintetizarEvento(ctx, nos.dinamica, { ...ev, t: tAbs }); } catch (_) {}
+      // t = relógio do áudio (para agendar); tMusica = tempo da partitura
+      // (para consultar as curvas de timbre).
+      try { sintetizarEvento(ctx, nos.dinamica, { ...ev, t: tAbs, tMusica: ev.t }); } catch (_) {}
     }
   }
   agendarAutomacoes(ctx, projeto, grafo.camadas, inicioCtx, deTempo, janelaAte);
@@ -957,7 +980,7 @@ export const motor = {
   ctx: null, grafo: null, analisador: null,
   eventosPorCamada: new Map(), atingidos: new Map(),
   tocando: false, pausado: false,
-  tInicio: 0, tPausa: 0, modo: null,
+  tInicio: 0, tPausa: 0, modo: null, _fimCursor: Infinity,
   timerJanela: null, timerAnimacao: null,
   JANELA_S: 4.0, INTERVALO_MS: 250,
   _janelaAte: 0, _ate: Infinity,
@@ -982,7 +1005,10 @@ export const motor = {
     this.tocando = false;
     this._desmontarGrafo();
     this.modo = opcoes.somenteCamadaId
-      ? { somenteCamadaId: opcoes.somenteCamadaId, ate: opcoes.ate ?? Infinity } : null;
+      ? { somenteCamadaId: opcoes.somenteCamadaId, ate: opcoes.ate ?? Infinity,
+          fimCursor: opcoes.fimCursor ?? Infinity } : null;
+    // O cursor não passa do fim da seleção (a cauda soa com ele parado).
+    this._fimCursor = (this.modo && isFinite(this.modo.fimCursor)) ? this.modo.fimCursor : Infinity;
     this._ate = (this.modo && isFinite(this.modo.ate))
       ? this.modo.ate : estado.projeto.duracaoTotal;
 
@@ -1021,7 +1047,8 @@ export const motor = {
     if (!this.pausado) return;
     const de = this.tPausa;
     if (this.modo && this.modo.somenteCamadaId) {
-      return this.play(de, { somenteCamadaId: this.modo.somenteCamadaId, ate: this.modo.ate });
+      return this.play(de, { somenteCamadaId: this.modo.somenteCamadaId,
+                             ate: this.modo.ate, fimCursor: this.modo.fimCursor });
     }
     return this.play(de, {});
   },
@@ -1031,9 +1058,10 @@ export const motor = {
     this._tokenPlay++;
     this.tPausa = this.tempoAtual();
     this.pausado = true; this.tocando = false;
+    // Pausa durante a cauda: o cursor fica no fim da seleção.
+    window.__tempoReproducao = Math.min(this.tPausa, this._fimCursor);
     this._pararTimers(); this._desmontarGrafo();
-    window.__tempoReproducao = this.tPausa;
-    atualizarTempoUI(this.tPausa);
+    atualizarTempoUI(window.__tempoReproducao);
     if (this._onFrame) this._onFrame();
   },
 
@@ -1051,7 +1079,11 @@ export const motor = {
         g.setValueAtTime(Math.max(0.0001, g.value), t);
         g.linearRampToValueAtTime(0.0001, t + 0.04);
       } catch(_){}
-      setTimeout(() => this._desmontarGrafo(), 60);
+      // Guarda o grafo que está saindo: o desligamento, 60 ms depois, vale
+      // só para ele, mesmo que um novo play já tenha montado outro.
+      const saindo = this.grafo;
+      this.grafo = null;
+      setTimeout(() => this._desmontarGrafo(saindo), 60);
     } else this._desmontarGrafo();
     window.__tempoReproducao = null;
     atualizarTempoUI(0);
@@ -1082,7 +1114,11 @@ export const motor = {
       if (typeof cb === 'function') cb();
       return;
     }
-    this.timerJanela = setTimeout(() => this._agendarJanela(), this.INTERVALO_MS);
+    // Perto do fim, a próxima verificação cai no instante exato da parada,
+    // para o som e o cursor não passarem do ponto (antes: até 250 ms a mais).
+    const ateFimMs = (this._ate - tAgoraMusica) * 1000;
+    const espera = Math.max(5, Math.min(this.INTERVALO_MS, ateFimMs + 5));
+    this.timerJanela = setTimeout(() => this._agendarJanela(), espera);
   },
 
   _pararTimers() {
@@ -1092,14 +1128,17 @@ export const motor = {
     this.timerAnimacao = null;
   },
 
-  _desmontarGrafo() {
-    if (!this.grafo) return;
-    for (const src of this.grafo.fontesContinuas) {
+  /** Desliga um grafo (por padrão, o atual). Só esquece this.grafo se for
+   *  esse mesmo: um desligamento atrasado (parar → 60 ms) não pode atingir
+   *  o grafo de um play que começou nesse meio-tempo. */
+  _desmontarGrafo(grafo = this.grafo) {
+    if (!grafo) return;
+    for (const src of grafo.fontesContinuas) {
       try { src.stop(); } catch(_){}
       try { src.disconnect(); } catch(_){}
     }
-    try { this.grafo.master.disconnect(); } catch(_){}
-    for (const c of this.grafo.camadas.values()) {
+    try { grafo.master.disconnect(); } catch(_){}
+    for (const c of grafo.camadas.values()) {
       try { c.dinamica.disconnect(); } catch(_){}
       try { c.gain.disconnect(); } catch(_){}
       try { c.panner.disconnect(); } catch(_){}
@@ -1107,13 +1146,13 @@ export const motor = {
       if (c.hp) try { c.hp.disconnect(); } catch(_){}
       if (c.lp) try { c.lp.disconnect(); } catch(_){}
     }
-    this.grafo = null;
+    if (this.grafo === grafo) this.grafo = null;
   },
 
   _iniciarAnimacao() {
     const loop = () => {
       if (!this.tocando) return;
-      const t = this.tempoAtual();
+      const t = Math.min(this.tempoAtual(), this._fimCursor);
       window.__tempoReproducao = t;
       atualizarTempoUI(t);
       atualizarMedidor(this.analisador);
@@ -1148,9 +1187,10 @@ export async function tocarSomenteSelecionada() {
   const t0 = Math.max(0, Math.min(...ts));
   const t1 = Math.min(estado.projeto.duracaoTotal, Math.max(...ts));
   if (t1 <= t0) return false;
-  const iniciou = await motor.play(t0, { somenteCamadaId: cams.map(c => c.id), ate: t1 + CAUDA_CAMADA_S });
+  const iniciou = await motor.play(t0, { somenteCamadaId: cams.map(c => c.id),
+                                        ate: t1 + caudaSelecao(estado.projeto), fimCursor: t1 });
   if (!iniciou) return false;
-  if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0);
+  if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0, t1);
   return true;
 }
 export function valoresAtingidos() { return motor.atingidos || new Map(); }
