@@ -147,6 +147,8 @@ export function criarCamada(vertices = []) {
     densidadeGliss: 24,
     // Espectro esculpido: ataque e release dos parciais na borda (ms).
     suavidadeBordaMs: 150,
+    // Massa sonora (Senoidal, Aditiva, FM): idem; 5 ms = borda nítida.
+    suavidadeBordaMassaMs: 5,
     padraoRitmico: [1, 0, 1, 1],
     semente: Math.floor(Math.random() * 100000),
     quantizacaoAltura: { modo: 'livre' },  // 'livre' | 'semitons' | 'conjunto' | 'serie'
@@ -352,7 +354,7 @@ function migrarCamada(c) {
                    'pulso','densidadeRitmica','padraoRitmico','semente',
                    'mudo','solo','origemSlots',
                    'multiplicadorDuracao','aleatoriedadeDuracao',
-                   'densidadeGliss', 'suavidadeBordaMs']) {
+                   'densidadeGliss', 'suavidadeBordaMs', 'suavidadeBordaMassaMs']) {
     if (c[k] !== undefined) base[k] = c[k];
   }
 

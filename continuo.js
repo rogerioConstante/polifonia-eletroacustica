@@ -45,6 +45,8 @@
 // passa-banda ideal que segue a seção vertical da área), com ataque e
 // release em cosseno de desc.suavidadeBordaMs, sempre por dentro da área:
 // num trecho mais curto que ataque + release, as rampas são encurtadas.
+// A massa sonora com Senoidal, Aditiva ou FM usa o mesmo mecanismo, com
+// desc.suavidadeBordaMs vindo de cam.suavidadeBordaMassaMs (padrão 5 ms).
 //  - aditiva → até duas formas, somadas:
 //              original: fundamental f1, harmônicos f1·h
 //              espelho:  fundamental f2, parciais descendo:
@@ -313,8 +315,16 @@ function somarParcial(saida, p, sr, t0, fadeS = FADE_S) {
   }
 }
 
+/** Rampa de entrada/saída dos parciais na borda (massa sonora):
+ *  desc.suavidadeBordaMs, no mínimo FADE_S. */
+function fadeDaBorda(desc) {
+  const ms = Math.max(0, Math.min(2000, +desc.suavidadeBordaMs || 0));
+  return Math.max(FADE_S, ms / 1000);
+}
+
 function renderCluster(desc, sr, n, poly, lMin, lMax) {
   const saida = new Float64Array(n);
+  const fadeS = fadeDaBorda(desc);
   const lista = listarParciais(desc, sr, poly, lMin, lMax);
   lista.sort((a, b) => b.a - a.a);
   let custo = 0, omitidos = 0;
@@ -322,7 +332,7 @@ function renderCluster(desc, sr, n, poly, lMin, lMax) {
     const dur = p.segs.reduce((s, [a, b]) => s + (b - a), 0);
     custo += dur * sr;
     if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
-    somarParcial(saida, p, sr, desc.t0);
+    somarParcial(saida, p, sr, desc.t0, fadeS);
   }
   return { saida, omitidos, itens: lista.length };
 }
@@ -741,9 +751,16 @@ function moldeVariavel(desc, quadros, tq) {
   return { n: 1, fm: false, preencher(c, R, A) { R.fill(1); A.fill(1); } };
 }
 
-/** Portão (0/1 por quadro) → rampas em cosseno, por dentro da área. */
-function suavizarPortao(G, passo) {
+/** Portão (0/1 por quadro) → rampas em cosseno, por dentro da área.
+ *  Com n (amostras do objeto), o início e o fim do objeto contam como
+ *  borda: o quadro 0 e os quadros a partir da última amostra ficam em 0,
+ *  como no cálculo sem curvas. */
+function suavizarPortao(G, passo, n = 0) {
   const Q = G.length;
+  if (n > 0) {
+    G[0] = 0;
+    for (let k = Math.ceil((n - 1) / CTRL_AMOSTRAS); k < Q; k++) G[k] = 0;
+  }
   for (let k = 1; k < Q; k++) G[k] = Math.min(G[k], G[k - 1] + passo);
   for (let k = Q - 2; k >= 0; k--) G[k] = Math.min(G[k], G[k + 1] + passo);
   for (let k = 0; k < Q; k++) if (G[k] > 0 && G[k] < 1) G[k] = 0.5 - 0.5 * Math.cos(Math.PI * G[k]);
@@ -840,7 +857,7 @@ function renderClusterDinamico(desc, sr, n, poly, lMin, lMax) {
   const R = new Float64Array(quadros), A = new Float64Array(quadros);
   const W = new Float64Array(quadros), G = new Float64Array(quadros);
   const portaoV = new Uint8Array(quadros);
-  const passo = CTRL_AMOSTRAS / Math.max(1, FADE_S * sr);
+  const passo = CTRL_AMOSTRAS / Math.max(1, fadeDaBorda(desc) * sr);
   const kW = 2 * Math.PI / sr;
   let custo = 0, omitidos = 0, itens = 0;
   for (const fV of vozes) {
@@ -863,7 +880,7 @@ function renderClusterDinamico(desc, sr, n, poly, lMin, lMax) {
       }
       if (!soa) continue;
       if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
-      suavizarPortao(G, passo);
+      suavizarPortao(G, passo, n);
       for (let k = 0; k < quadros; k++) G[k] *= A[k];
       custo += somarComponente(saida, W, G, fase);
       itens++;
@@ -977,7 +994,7 @@ function renderEsculpidoDinamico(desc, sr, n, poly) {
     }
     if (!soa) continue;
     if (custo > ORCAMENTO_AMOSTRAS) { omitidos++; continue; }
-    suavizarPortao(G, passo);
+    suavizarPortao(G, passo, n);
     for (let k = 0; k < quadros; k++) G[k] *= A[k];
     custo += somarComponente(saida, W, G, cp.fase);
     itens++;

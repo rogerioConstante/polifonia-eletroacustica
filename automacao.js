@@ -281,6 +281,58 @@ export function nomeRazao(v) {
 // ------------------------------------------------------------
 // Formatação
 // ------------------------------------------------------------
+/** Valor do ponto como texto editável, na unidade mostrada na faixa
+ *  (% para pct1, −100..100 para o panorama). */
+export function textoEditavelParametro(id, v) {
+  const d = PARAMETROS[id];
+  const fmt = d ? d.fmt : 'num';
+  const limpo = (x, casas) => String(+x.toFixed(casas));
+  switch (fmt) {
+    case 'pct1': return limpo(v * 100, 1);
+    case 'pan':  return limpo((v * 2 - 1) * 100, 1);
+    case 'hz':   return limpo(v, 2);
+    case 'ms':   return limpo(v, 2);
+    case 'pct':  return limpo(v, 2);
+    default:     return limpo(v, 4);
+  }
+}
+/** Unidade mostrada ao lado do campo de edição. */
+export function unidadeParametro(id) {
+  const fmt = PARAMETROS[id] ? PARAMETROS[id].fmt : 'num';
+  return { pct1: '%', pct: '%', pan: 'L− / R+', hz: 'Hz', ms: 'ms' }[fmt] || '';
+}
+/** Inverso de textoEditavelParametro. Aceita vírgula decimal, unidade
+ *  digitada (%, Hz, kHz, k, ms) e, no panorama, L30 / R30 / centro.
+ *  Devolve NaN se o texto não for um número. */
+export function lerParametro(id, texto) {
+  const fmt = PARAMETROS[id] ? PARAMETROS[id].fmt : 'num';
+  let s = String(texto).trim().toLowerCase().replace(',', '.').replace(/\s+/g, '');
+  if (fmt === 'pan') {
+    if (s === 'c' || s === 'centro' || s === 'center') return 0.5;
+    let sinal = 1;
+    if (s.startsWith('l') || s.startsWith('e')) { sinal = -1; s = s.slice(1); }
+    else if (s.startsWith('r') || s.startsWith('d')) { s = s.slice(1); }
+    const n = Number(s.replace('%', ''));
+    if (!isFinite(n) || s === '') return NaN;
+    const p = Math.max(-1, Math.min(1, sinal * n / 100));
+    return (p + 1) / 2;
+  }
+  let mult = 1;
+  if (fmt === 'hz') {
+    if (s.endsWith('khz')) { mult = 1000; s = s.slice(0, -3); }
+    else if (s.endsWith('hz')) s = s.slice(0, -2);
+    else if (s.endsWith('k')) { mult = 1000; s = s.slice(0, -1); }
+  } else if (fmt === 'ms') {
+    if (s.endsWith('ms')) s = s.slice(0, -2);
+  } else if (fmt === 'pct' || fmt === 'pct1') {
+    if (s.endsWith('%')) s = s.slice(0, -1);
+    if (fmt === 'pct1') mult = 0.01;
+  }
+  if (s === '') return NaN;
+  const n = Number(s);
+  return isFinite(n) ? n * mult : NaN;
+}
+
 export function formatarParametro(id, v) {
   const d = PARAMETROS[id]; if (!d) return v.toFixed(2);
   switch (d.fmt) {

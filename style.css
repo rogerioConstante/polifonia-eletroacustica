@@ -106,6 +106,21 @@ body { display: flex; height: 100vh; overflow: hidden; }
   margin-left: auto; font-size: 9px; font-style: normal; text-transform: uppercase;
   color: #aaa; border: 1px solid #555; border-radius: 3px; padding: 0 4px;
 }
+#listaCamadas li.silenciada { color: #8a8a8a; }
+#listaCamadas li.silenciada.sel { color: #dcdcdc; }
+#listaCamadas .nomeCamada { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#listaCamadas .nomeCamada + .ms { margin-left: auto; }
+.camadasTopo { display: flex; align-items: center; margin-bottom: 8px; }
+.camadasTopo h2 { margin: 0; flex: 1; }
+.msBotoes { display: flex; gap: 6px; margin-right: 6px; }  /* = gap e padding das linhas da lista */
+button.ms {
+  width: 20px; height: 18px; padding: 0; font-size: 10px; font-weight: 700; font-style: normal;
+  line-height: 16px; border-radius: 3px; flex-shrink: 0;
+  background: #333; color: #999; border: 1px solid #555; cursor: pointer;
+}
+button.ms:hover { border-color: #888; color: #ddd; }
+button.ms.msMudo.ligado, #btnMudoTodas.ligado { background: #b0473a; color: #fff; border-color: #d0675a; }
+button.ms.msSolo.ligado, #btnSoloTodas.ligado { background: #c9a227; color: #222; border-color: #e6c24a; }
 #listaCamadas .cor { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #555; flex-shrink: 0; }
 
 .legenda #legendaItens { font-size: 11px; color: #bbb; }
@@ -320,3 +335,16 @@ body { display: flex; height: 100vh; overflow: hidden; }
 
 #painel .credito { margin: -4px 0 10px; font-size: 11px; opacity: .65; }
 #painel .credito a { color: inherit; }
+
+/* Editor flutuante do ponto de automação (duplo clique no ponto) */
+#editorPonto {
+  position: fixed; z-index: 60; min-width: 190px;
+  background: #2f2f2f; color: #ddd; border: 1px solid #555; border-radius: 6px;
+  padding: 8px 10px; box-shadow: 0 6px 20px rgba(0,0,0,.5); font-size: 12px;
+}
+#editorPonto .epTitulo { font-weight: 600; margin-bottom: 4px; }
+#editorPonto label { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+#editorPonto input, #editorPonto select { margin-left: auto; width: 80px; }
+#editorPonto .epUn { min-width: 44px; color: #aaa; }
+#editorPonto label:has(select) select { width: 130px; }
+#editorPonto .epDica { margin-top: 4px; color: #999; font-size: 11px; }

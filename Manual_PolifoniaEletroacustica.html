@@ -177,8 +177,8 @@
   <tr><th>Bloco</th><th>Conteúdo</th></tr>
   <tr><td><strong>Projeto</strong></td><td>Novo, Abrir…, Salvar; volume master; duração total da composição (s); tempo do reverb (s); <em>Snap altura</em>, que prende os vértices desenhados nos semitons.</td></tr>
   <tr><td><strong>Ferramentas</strong></td><td>Selecionar, Desenhar, Excluir, Duplicar, Desfazer/Refazer e o zoom: <strong>H−/H+</strong> horizontal, <strong>V−/V+</strong> vertical e <strong>Ajustar</strong>, que enquadra a duração total.</td></tr>
-  <tr><td><strong>Camada selecionada</strong></td><td>Nome, cor, preenchimento, tipo de objeto, volume, ritmo, altura, timbre, envelope, semente, mudo e solo (seções 5 a 9 e 13).</td></tr>
-  <tr><td><strong>Camadas</strong></td><td>Lista de todas as camadas. Clique para selecionar; <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> + clique para somar à seleção.</td></tr>
+  <tr><td><strong>Camada selecionada</strong></td><td>Nome, cor, preenchimento, tipo de objeto, volume, ritmo, altura, timbre, envelope e semente (seções 5 a 9).</td></tr>
+  <tr><td><strong>Camadas</strong></td><td>Lista de todas as camadas. Clique no nome para selecionar; <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> + clique para somar à seleção. Em cada linha, os botões <strong>M</strong> (mudo) e <strong>S</strong> (solo); no topo, M e S para todas as camadas (seção 13).</td></tr>
   <tr><td><strong>Relações</strong></td><td>Relações entre camadas (seções 11 e 12).</td></tr>
   <tr><td><strong>Legenda</strong></td><td>As combinações de objeto, timbre e preenchimento usadas no projeto.</td></tr>
 </table>
@@ -216,7 +216,7 @@
   <tr><th>Roda do mouse</th><th>Efeito</th></tr>
   <tr><td>Roda</td><td>Rola no tempo.</td></tr>
   <tr><td><kbd>Ctrl</kbd> + roda</td><td>Zoom horizontal, centrado no mouse.</td></tr>
-  <tr><td><kbd>Alt</kbd> + roda</td><td>Zoom vertical.</td></tr>
+  <tr><td><kbd>Alt</kbd> + roda</td><td>Zoom vertical, centrado no mouse.</td></tr>
   <tr><td><kbd>Shift</kbd> + roda</td><td>Desloca a região de alturas visível (para o grave ou o agudo).</td></tr>
 </table>
 
@@ -242,6 +242,7 @@
   <div class="mode-card c-massa">
     <h3>Massa sonora</h3>
     <p>Preenche toda a área do polígono. O material tem altura fixa e só soa onde está dentro da área: o polígono funciona como uma máscara. Usa a quantização (grade de alturas), mas não o ritmo, o envelope nem a série.</p>
+    <p>Com Senoidal, Aditiva ou FM, a <strong>Suavidade da borda</strong> (ms) define o ataque e o release de cada altura ao entrar e sair da área. Com 5 ms (padrão), a borda é nítida e, numa borda inclinada, as alturas entram uma a uma. Valores maiores tornam a varredura contínua.</p>
   </div>
   <div class="mode-card c-esculp">
     <h3>Espectro esculpido</h3>
@@ -366,7 +367,8 @@
   <tr><th>Ação</th><th>Como fazer</th></tr>
   <tr><td>Criar um ponto</td><td>Clique na faixa, dentro do intervalo de tempo do polígono. A área fora dele fica sombreada.</td></tr>
   <tr><td>Mover um ponto</td><td>Arraste.</td></tr>
-  <tr><td>Curva suave / linear</td><td>Duplo clique no ponto. O trecho que sai de um ponto suave segue uma curva em S; o ponto ganha um anel.</td></tr>
+  <tr><td>Digitar o valor exato</td><td>Duplo clique no ponto: abre uma janelinha com <strong>Valor</strong>, <strong>Tempo</strong> (s) e <strong>Curva</strong>. <kbd>Enter</kbd> ou um clique fora aplicam; <kbd>Esc</kbd> cancela. O valor é digitado na unidade da faixa: percentuais em % (<code>75</code>), panorama de −100 (esquerda) a 100 (direita) ou <code>L30</code>/<code>R30</code>/<code>centro</code>, frequências em Hz (<code>440</code>, <code>1.2k</code>). Aceita vírgula decimal. Valores fora do limite do parâmetro ou tempos fora do polígono são ajustados, e a barra de status avisa. O ímã não age sobre valor digitado.</td></tr>
+  <tr><td>Curva suave / linear</td><td><kbd>Alt</kbd>+clique no ponto, ou o campo Curva da janelinha. O trecho que sai de um ponto suave segue uma curva em S; o ponto ganha um anel.</td></tr>
   <tr><td>Apagar um ponto</td><td>Botão direito sobre o ponto, ou selecione e tecle <kbd>Del</kbd>.</td></tr>
 </table>
 <p>Antes do primeiro ponto e depois do último, vale o valor da extremidade. Parâmetros de frequência e de razão usam escala logarítmica: a curva reta na tela corresponde a uma variação por intervalos iguais.</p>
@@ -468,8 +470,10 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="reproducao">13. Reprodução, mudo e solo</h2>
 <ul>
-  <li><strong>Mudo:</strong> a camada não soa. Ela continua visível, em cinza claro, e pode ser selecionada para desmutar.</li>
-  <li><strong>Solo:</strong> se alguma camada estiver em solo, só as camadas em solo soam no ▶.</li>
+  <li><strong>Mudo (M):</strong> botão ao lado do nome, na lista Camadas. A camada não soa; continua visível, em cinza claro, e pode ser selecionada normalmente. O mudo vale mesmo que a camada esteja em solo.</li>
+  <li><strong>Solo (S):</strong> botão ao lado do nome. Se alguma camada estiver em solo, só as camadas em solo soam no ▶; as outras aparecem em cinza na lista.</li>
+  <li><strong>M e S no topo da lista:</strong> agem em todas as camadas. Se alguma estiver muda (ou em solo), desligam o mudo (ou o solo) de todas; senão, ligam em todas. Ficam acesos enquanto houver alguma camada muda ou em solo.</li>
+  <li>Clicar em M ou S não muda a seleção, e as duas ações podem ser desfeitas com <kbd>Ctrl+Z</kbd>.</li>
   <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual ao <em>tempo de reverb</em> do projeto + 0,5 s, para o reverb terminar sem corte. Durante a cauda, o cursor fica parado no fim da seleção.</li>
   <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
   <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume.</li>
@@ -516,7 +520,8 @@
   <tr><td><kbd>Ctrl+S</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+E</kbd></td><td>Salvar / abrir / exportar WAV</td></tr>
   <tr><td>Duplo clique na aresta</td><td>Inserir vértice</td></tr>
   <tr><td>Botão direito no vértice</td><td>Excluir vértice</td></tr>
-  <tr><td>Duplo clique no ponto da faixa</td><td>Alternar curva suave / linear</td></tr>
+  <tr><td>Duplo clique no ponto da faixa</td><td>Digitar valor, tempo e curva do ponto</td></tr>
+  <tr><td><kbd>Alt</kbd>+clique no ponto da faixa</td><td>Alternar curva suave / linear</td></tr>
   <tr><td>Botão direito no ponto da faixa</td><td>Apagar ponto</td></tr>
 </table>
 

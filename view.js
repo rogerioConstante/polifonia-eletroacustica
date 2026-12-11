@@ -175,7 +175,7 @@ function formatarSegundos(s) {
 // Camadas mudas continuam visíveis (cinza claro) para que possam ser
 // selecionadas e desmutadas. São desenhadas primeiro, por baixo das ativas.
 const COR_MUDA = '#c8c8c8';
-const estaMuda = (cam) => cam.mudo && !cam.solo;
+const estaMuda = (cam) => !!cam.mudo;
 
 export function desenharCamadas() {
   const cams = estado.projeto.camadas;

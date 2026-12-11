@@ -87,6 +87,12 @@
           </label>
           <div class="dica">Som base estático (Aditiva ou FM) filtrado pela forma do polígono.</div>
         </div>
+        <div id="blocoBordaMassa" style="display:none">
+          <label title="Tempo de ataque e de release de cada altura (e de seus parciais) ao entrar e sair do polígono; as rampas ficam por dentro da área. 5 ms = borda nítida">Suavidade da borda
+            <input type="number" id="cSuavBordaMassa" min="0" max="2000" step="5" value="5">
+            <span>ms</span>
+          </label>
+        </div>
         <div id="blocoGliss" style="display:none">
           <label title="Quantidade de trajetórias; com 2, soam apenas as bordas">Densidade (glissandos)
             <input type="number" id="cNGliss" min="2" max="100" step="1" value="24">
@@ -187,14 +193,17 @@
           <button id="btnSortear">🎲</button>
         </label>
 
-        <hr>
-        <label><input type="checkbox" id="cMudo"> Mudo</label>
-        <label><input type="checkbox" id="cSolo"> Solo</label>
       </div>
     </section>
 
     <section class="bloco">
-      <h2>Camadas</h2>
+      <div class="camadasTopo">
+        <h2>Camadas</h2>
+        <span class="msBotoes">
+          <button id="btnMudoTodas" class="ms" title="Mudo em todas: se alguma estiver muda, desmuta todas; senão, muta todas">M</button>
+          <button id="btnSoloTodas" class="ms" title="Solo em todas: se alguma estiver em solo, tira o solo de todas; senão, põe todas em solo">S</button>
+        </span>
+      </div>
       <ul id="listaCamadas"></ul>
     </section>
 
@@ -221,9 +230,13 @@
         <li><b>Ctrl+Z / Ctrl+Y</b> desfazer/refazer</li>
         <li><b>Ctrl+S</b> salvar · <b>Ctrl+O</b> abrir · <b>Ctrl+E</b> exportar</li>
         <li><b>Espaço</b> tocar/pausar · <b>Home</b> ir ao início</li>
+        <li><b>Roda</b> rolar no tempo · <b>Shift+roda</b> rolar nas alturas</li>
+        <li><b>Ctrl+roda</b> zoom horizontal · <b>Alt+roda</b> zoom vertical</li>
         <li><b>Enter</b> fechar polígono · <b>Esc</b> cancelar</li>
         <li><b>Duplo clique</b> na aresta: inserir vértice</li>
         <li><b>Botão direito</b> no vértice: excluir</li>
+        <li><b>Duplo clique</b> no ponto da faixa: digitar valor</li>
+        <li><b>Alt+clique</b> no ponto da faixa: curva suave/linear</li>
       </ul>
     </section>
   </aside>

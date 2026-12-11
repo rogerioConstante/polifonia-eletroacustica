@@ -372,7 +372,10 @@ export function gerarEventosCamada(cam, duracaoTotal) {
           ? (cam.quantizacaoAltura || { modo: 'livre' }) : null,
         nGliss: cam.tipoObjeto === 'gliss' ? cam.densidadeGliss : null,
         suavidadeBordaMs: cam.tipoObjeto === 'esculpido'
-          ? Math.max(0, Math.min(2000, +(cam.suavidadeBordaMs ?? 150) || 0)) : null,
+          ? Math.max(0, Math.min(2000, +(cam.suavidadeBordaMs ?? 150) || 0))
+          : cam.tipoObjeto === 'continuo'
+            ? Math.max(0, Math.min(2000, +(cam.suavidadeBordaMassaMs ?? 5) || 0))
+            : null,
         semente: cam.semente,
         t0, t1,
         auto,

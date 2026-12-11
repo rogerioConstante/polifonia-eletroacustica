@@ -30,8 +30,9 @@ import { listarArquivos, urlArquivo } from './arquivos.js';
 import { portadoraEsculpido } from './continuo.js';
 import {
   MAX_FAIXAS, FAIXAS_PADRAO, PARAMETROS, GERAIS, parametrosDisponiveis, aplicavel,
-  nomeParametro, curtoParametro, corParametro, escalaDe, desnormalizar,
+  nomeParametro, curtoParametro, corParametro, escalaDe, desnormalizar, normalizar,
   limitesParametro, temCurva, temPontos, curvaDesligada, imaRazao, formatarParametro,
+  textoEditavelParametro, unidadeParametro, lerParametro,
 } from './automacao.js';
 
 let canvas;
@@ -462,6 +463,7 @@ function onAutomacaoMouseDown(e) {
   const h = cv.getBoundingClientRect().height;
   const hit = automacaoHitTest(cv, x, y);
   if (hit && hit.idx >= 0) {
+    if (e.altKey) { alternarCurvaPonto(cam, tipo, hit.ponto); return; }
     pushUndo();
     estadoAutomacao.selecionada = { camId: cam.id, tipo, ponto: hit.ponto };
     estadoAutomacao.arrasto = { camId: cam.id, tipo, ponto: hit.ponto };
@@ -513,9 +515,98 @@ function onAutomacaoDblClick(e) {
   const { x, y } = posNoCanvas(cv, e);
   const hit = automacaoHitTest(cv, x, y);
   if (!hit || hit.idx < 0) return;
+  estadoAutomacao.arrasto = null;
+  abrirEditorPonto(cam, hit.tipo, hit.ponto, cv);
+}
+function alternarCurvaPonto(cam, tipo, ponto) {
   pushUndo();
-  hit.ponto.curva = (hit.ponto.curva === 'suave') ? 'linear' : 'suave';
+  ponto.curva = (ponto.curva === 'suave') ? 'linear' : 'suave';
+  estadoAutomacao.selecionada = { camId: cam.id, tipo, ponto };
   marcarRender();
+  setStatus(ponto.curva === 'suave' ? 'curva suave' : 'curva linear');
+}
+
+// -------- Editor flutuante do ponto (duplo clique) --------
+// Valor e tempo digitados; Enter ou clique fora aplicam, Esc cancela.
+let editorPonto = null;
+function abrirEditorPonto(cam, tipo, ponto, cv) {
+  fecharEditorPonto(false);
+  const div = document.createElement('div');
+  div.id = 'editorPonto';
+  const unid = unidadeParametro(tipo);
+  div.innerHTML =
+    `<div class="epTitulo">${nomeParametro(tipo, cam)}</div>` +
+    `<label>Valor <input type="text" class="epValor" spellcheck="false"><span class="epUn"></span></label>` +
+    `<label>Tempo <input type="text" class="epTempo" spellcheck="false"><span class="epUn">s</span></label>` +
+    `<label>Curva <select class="epCurva"><option value="linear">linear</option>` +
+    `<option value="suave">suave (S)</option></select></label>` +
+    `<div class="epDica">Enter aplica · Esc cancela</div>`;
+  div.querySelector('.epUn').textContent = unid;
+  const inV = div.querySelector('.epValor');
+  const inT = div.querySelector('.epTempo');
+  const selC = div.querySelector('.epCurva');
+  inV.value = textoEditavelParametro(tipo, ponto.v);
+  inT.value = String(+ponto.t.toFixed(3));
+  selC.value = ponto.curva === 'suave' ? 'suave' : 'linear';
+  document.body.appendChild(div);
+
+  // Posição: ao lado do ponto, sem sair da janela.
+  const r = cv.getBoundingClientRect();
+  const esc = escalaDe(cam, tipo);
+  const u = Math.min(1, Math.max(0, normalizar(ponto.v, esc)));
+  const px = r.left + tParaX(ponto.t) - CALHA_PX;
+  const py = r.top + valorParaY(u, r.height);
+  const w = div.offsetWidth, h = div.offsetHeight;
+  let left = px + 12, top = py - h - 8;
+  if (left + w > window.innerWidth - 4) left = px - w - 12;
+  if (top < 4) top = py + 12;
+  div.style.left = Math.max(4, left) + 'px';
+  div.style.top = Math.max(4, Math.min(window.innerHeight - h - 4, top)) + 'px';
+
+  editorPonto = { div, cam, tipo, ponto };
+  div.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); fecharEditorPonto(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); fecharEditorPonto(false); }
+  });
+  setTimeout(() => window.addEventListener('mousedown', cliqueForaEditor, true), 0);
+  inV.focus(); inV.select();
+}
+function cliqueForaEditor(e) {
+  if (editorPonto && !editorPonto.div.contains(e.target)) fecharEditorPonto(true);
+}
+function fecharEditorPonto(aplicar) {
+  if (!editorPonto) return;
+  const { div, cam, tipo, ponto } = editorPonto;
+  editorPonto = null;
+  window.removeEventListener('mousedown', cliqueForaEditor, true);
+  if (aplicar) {
+    const v = lerParametro(tipo, div.querySelector('.epValor').value);
+    const t = Number(String(div.querySelector('.epTempo').value).trim().replace(',', '.'));
+    const curva = div.querySelector('.epCurva').value;
+    if (!isFinite(v) || !isFinite(t)) {
+      setStatus('valor inválido: ponto não alterado');
+    } else {
+      const [lo, hi] = limitesParametro(tipo, cam);
+      const vC = Math.min(hi, Math.max(lo, v));
+      const ext = extensaoTemporal(cam);
+      let tC = Math.max(0, t);
+      if (ext) tC = Math.min(Math.max(tC, ext.t0), ext.t1);
+      const mudou = vC !== ponto.v || tC !== ponto.t || curva !== (ponto.curva || 'linear');
+      if (mudou) {
+        pushUndo();
+        ponto.v = vC; ponto.t = tC; ponto.curva = curva;
+        const pts = cam.automacoes[tipo]; if (pts) pts.sort((a, b) => a.t - b.t);
+        estadoAutomacao.selecionada = { camId: cam.id, tipo, ponto };
+        const avisos = [];
+        if (vC !== v) avisos.push(`valor limitado a ${formatarParametro(tipo, vC)}`);
+        if (tC !== t) avisos.push(`tempo limitado a ${tC.toFixed(3)} s (extensão do polígono)`);
+        setStatus(avisos.length ? avisos.join(' · ') : `ponto: ${formatarParametro(tipo, vC)} em ${tC.toFixed(3)} s`);
+        marcarRender();
+      }
+    }
+  }
+  div.remove();
 }
 function removerPontoAutomacao(tipo, ponto) {
   const cam = camadaSelecionada(); if (!cam) return;
@@ -538,6 +629,7 @@ function ligarFerramentas() {
   document.getElementById('btnSelect').onclick = () => setFerramenta('select');
   document.getElementById('btnDraw').onclick = () => setFerramenta('draw');
   document.getElementById('btnDelete').onclick = excluirSelecao;
+  ligarMudoSoloTodas();
   document.getElementById('btnDuplicate').onclick = duplicarSelecao;
   document.getElementById('btnUndo').onclick = () => { if (undo()) { atualizarPainel(); marcarRender(); } };
   document.getElementById('btnRedo').onclick = () => { if (redo()) { atualizarPainel(); marcarRender(); } };
@@ -696,7 +788,7 @@ function onDblClick(e) {
 function onWheel(e) {
   e.preventDefault();
   interacaoManualTela();
-  const { x } = posMouse(e);
+  const { x, y } = posMouse(e);
   if (e.ctrlKey) {
     const tAntes = xParaT(x);
     const fator = e.deltaY < 0 ? 1.15 : 1 / 1.15;
@@ -704,8 +796,13 @@ function onWheel(e) {
     const tDepois = xParaT(x);
     estado.scrollX += tAntes - tDepois;
   } else if (e.altKey) {
-    const fator = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    // Centrado no mouse: a altura sob o cursor fica no mesmo lugar.
+    // (Alguns navegadores entregam Alt+roda em deltaX.)
+    const d = e.deltaY || e.deltaX; if (!d) return;
+    const fAntes = yParaF(y);
+    const fator = d < 0 ? 1.1 : 1 / 1.1;
     estado.zoomY = Math.max(20, Math.min(600, estado.zoomY * fator));
+    estado.fMin *= fAntes / yParaF(y);
   } else if (e.shiftKey) {
     estado.fMin *= Math.pow(2, e.deltaY * 0.002);
   } else {
@@ -728,7 +825,7 @@ function fecharPoligono() {
 function camadaNoPonto(t, f) {
   // Mesma ordem do desenho: as ativas ficam por cima das mudas.
   const cams = [...estado.projeto.camadas].reverse();
-  const muda = (cam) => cam.mudo && !cam.solo;
+  const muda = (cam) => !!cam.mudo;
   for (const grupo of [cams.filter(c => !muda(c)), cams.filter(muda)]) {
     for (const cam of grupo) if (cam.vertices.length >= 3 && pontoEmPoligono(t, f, cam.vertices)) return cam;
   }
@@ -790,6 +887,23 @@ function ligarTeclado() {
       const btn = document.getElementById('btnExportar'); if (btn) btn.click();
     }
   });
+}
+
+// -------- Mudo / solo em todas as camadas --------
+// Se alguma estiver ligada, desliga todas; senão, liga todas.
+function ligarMudoSoloTodas() {
+  const alternar = (chave, nomeLiga, nomeDesliga) => () => {
+    const cams = estado.projeto.camadas; if (!cams.length) return;
+    const algum = cams.some(c => c[chave]);
+    pushUndo();
+    for (const c of cams) c[chave] = !algum;
+    setStatus(algum ? nomeDesliga : nomeLiga);
+    atualizarLista(); marcarRender();
+  };
+  document.getElementById('btnMudoTodas').onclick =
+    alternar('mudo', 'todas as camadas mudas', 'mudo desligado em todas as camadas');
+  document.getElementById('btnSoloTodas').onclick =
+    alternar('solo', 'todas as camadas em solo', 'solo desligado em todas as camadas');
 }
 
 // -------- Ações --------
@@ -884,10 +998,9 @@ function ligarPainelCamada() {
     cVol:    (c, el) => { c.volume = +el.value; },
     cNGliss: (c, el) => { c.densidadeGliss = Math.max(2, Math.min(100, Math.round(+el.value) || 2)); },
     cSuavBorda: (c, el) => { c.suavidadeBordaMs = Math.max(0, Math.min(2000, +el.value || 0)); },
+    cSuavBordaMassa: (c, el) => { c.suavidadeBordaMassaMs = Math.max(0, Math.min(2000, +el.value || 0)); },
     cDens:   (c, el) => { c.densidadeRitmica = +el.value; },
     cSemente:(c, el) => { c.semente = +el.value; },
-    cMudo:   (c, el) => { c.mudo = el.checked; },
-    cSolo:   (c, el) => { c.solo = el.checked; },
   };
   for (const [id, aplicar] of Object.entries(camposSimples)) {
     const el = document.getElementById(id);
@@ -993,9 +1106,17 @@ function ligarPainelCamada() {
     const cam = camadaSelecionada(); if (!cam) return;
     cam.timbre = timbrePadrao(selT.value);
     renderizarTimbre(cam);
+    atualizarBordaMassa(cam);
     atualizarAvisoQuant(cam);
     marcarRender();
   });
+}
+
+// Suavidade da borda da massa sonora: só nos timbres de parciais.
+function atualizarBordaMassa(cam) {
+  const tipo = cam.timbre && cam.timbre.tipo;
+  const vis = cam.tipoObjeto === 'continuo' && ['sine', 'aditiva', 'fm'].includes(tipo);
+  document.getElementById('blocoBordaMassa').style.display = vis ? 'block' : 'none';
 }
 
 // -------- Painel: Timbre --------
@@ -1573,8 +1694,6 @@ export function atualizarPainel() {
     document.getElementById('cDens').value = cam.densidadeRitmica;
     document.getElementById('cPadraoRitmico').value = cam.padraoRitmico.join(',');
     document.getElementById('cSemente').value = cam.semente;
-    document.getElementById('cMudo').checked = cam.mudo;
-    document.getElementById('cSolo').checked = cam.solo;
 
     // Multiplicador / aleatoriedade
     const md = cam.multiplicadorDuracao ?? 1;
@@ -1610,6 +1729,8 @@ export function atualizarPainel() {
     document.getElementById('blocoEsculpido').style.display = esculpido ? 'block' : 'none';
     document.getElementById('cNGliss').value = cam.densidadeGliss ?? 24;
     document.getElementById('cSuavBorda').value = cam.suavidadeBordaMs ?? 150;
+    atualizarBordaMassa(cam);
+    document.getElementById('cSuavBordaMassa').value = cam.suavidadeBordaMassaMs ?? 5;
     document.getElementById('cQuantSerie').disabled = continuo;
     const modoVisivel = (continuo && modo === 'serie') ? 'livre' : modo;
     document.getElementById('cQuant').value = modoVisivel;
@@ -1705,13 +1826,37 @@ function atualizarResumoRitmo() {
 function atualizarLista() {
   const ul = document.getElementById('listaCamadas');
   ul.innerHTML = '';
-  for (const cam of estado.projeto.camadas) {
+  const cams = estado.projeto.camadas;
+  const soloGlobal = cams.some(c => c.solo);
+  // Botões gerais: acesos quando alguma camada está muda / em solo.
+  const bM = document.getElementById('btnMudoTodas');
+  const bS = document.getElementById('btnSoloTodas');
+  if (bM) bM.classList.toggle('ligado', cams.some(c => c.mudo));
+  if (bS) bS.classList.toggle('ligado', soloGlobal);
+  for (const cam of cams) {
     const li = document.createElement('li');
-    const muda = cam.mudo && !cam.solo;
-    li.className = (estaSelecionada(cam.id) ? 'sel' : '') + (muda ? ' muda' : '');
-    li.title = muda ? 'Camada muda — selecione e desmarque "Mudo" para reativar' : '';
+    const muda = !!cam.mudo;
+    // Silenciada pelo solo de outra camada (no ▶ não soa).
+    const silenciada = !muda && soloGlobal && !cam.solo;
+    li.className = (estaSelecionada(cam.id) ? 'sel' : '') + (muda ? ' muda' : '') +
+      (silenciada ? ' silenciada' : '');
+    li.title = muda ? 'Camada muda: clique em M para reativar'
+      : silenciada ? 'Não soa no ▶: outra camada está em solo' : '';
     li.innerHTML = `<span class="cor" style="background:${muda ? '#c8c8c8' : cam.cor}"></span>` +
-      `<span>${cam.nome}</span>` + (muda ? '<span class="rotuloMudo">mudo</span>' : '');
+      `<span class="nomeCamada"></span>` +
+      `<button class="ms msMudo${cam.mudo ? ' ligado' : ''}" title="Mudo">M</button>` +
+      `<button class="ms msSolo${cam.solo ? ' ligado' : ''}" title="Solo">S</button>`;
+    li.querySelector('.nomeCamada').textContent = cam.nome;
+    li.querySelector('.msMudo').onclick = (e) => {
+      e.stopPropagation(); pushUndo(); cam.mudo = !cam.mudo;
+      setStatus(`${cam.nome}: ${cam.mudo ? 'muda' : 'mudo desligado'}`);
+      atualizarLista(); marcarRender();
+    };
+    li.querySelector('.msSolo').onclick = (e) => {
+      e.stopPropagation(); pushUndo(); cam.solo = !cam.solo;
+      setStatus(`${cam.nome}: ${cam.solo ? 'em solo' : 'solo desligado'}`);
+      atualizarLista(); marcarRender();
+    };
     li.onclick = (e) => {
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
         if (estaSelecionada(cam.id)) estado.selecao = estado.selecao.filter(id => id !== cam.id);
