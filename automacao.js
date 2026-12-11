@@ -33,21 +33,48 @@ const tb = (cam) => (cam && cam.timbre) || {};
  *  limites = valores aceitos. */
 export const PARAMETROS = {
   // ---- Gerais ----
-  dinamica:  { nome: 'Dinâmica', curto: 'Din.', min: 0, max: 1, limites: [0, 1],
+  // escopo: 'ambos' (camada e master), 'master' (só master); sem escopo,
+  // só camada.
+  dinamica:  { nome: c => (c && c.ehMaster ? 'Volume (master)' : 'Dinâmica'),
+               curto: c => (c && c.ehMaster ? 'Vol.' : 'Din.'), escopo: 'ambos',
+               min: 0, max: 1, limites: [0, 1],
                escala: 'lin', fmt: 'pct1', cor: '#6ab04c', padrao: () => 1 },
   panorama:  { nome: 'Panorama', curto: 'Pan.', min: 0, max: 1, limites: [0, 1],
                escala: 'lin', fmt: 'pan', cor: '#4a90d9', padrao: () => 0.5 },
-  reverb:    { nome: 'Reverb', curto: 'Rev.', min: 0, max: 1, limites: [0, 1],
+  reverb:    { nome: 'Reverb (envio)', curto: 'Rev.', min: 0, max: 1, limites: [0, 1],
                escala: 'lin', fmt: 'pct1', cor: '#9b59b6', padrao: () => 0 },
   passaBaixa:{ nome: 'Filtro passa-baixa', curto: 'P-baixa', min: 20, max: 20000,
                limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#d35400',
-               padrao: () => 20000 },
+               escopo: 'ambos', padrao: () => 20000 },
   passaAlta: { nome: 'Filtro passa-alta', curto: 'P-alta', min: 20, max: 20000,
                limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#c0392b',
-               padrao: () => 20 },
+               escopo: 'ambos', padrao: () => 20 },
   filtroQ:   { nome: 'Ressonância dos filtros (Q)', curto: 'Q filtr.', min: 0.5, max: 20,
                limites: [0.1, 40], escala: 'log', fmt: 'num', cor: '#e67e22',
-               padrao: () => 0.707 },
+               escopo: 'ambos', padrao: () => 0.707 },
+  // Equalizador bell (peaking): só entra no som quando há curva.
+  eqFreq:    { nome: 'EQ bell: frequência', curto: 'EQ freq.', min: 20, max: 20000,
+               limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#00838f',
+               escopo: 'ambos', padrao: () => 1000 },
+  eqQ:       { nome: 'EQ bell: Q', curto: 'EQ Q', min: 0.3, max: 20,
+               limites: [0.1, 40], escala: 'log', fmt: 'num', cor: '#0097a7',
+               escopo: 'ambos', padrao: () => 1 },
+  eqGanho:   { nome: 'EQ bell: ganho', curto: 'EQ ganho', min: -24, max: 24,
+               limites: [-30, 30], escala: 'lin', fmt: 'db', cor: '#00acc1',
+               escopo: 'ambos', padrao: () => 0 },
+  // Reverb: envio da camada (pré-delay, brilho) e retorno geral (master).
+  reverbPreDelay: { nome: 'Reverb: pré-delay', curto: 'Pré-delay', min: 0, max: 200,
+               limites: [0, 500], escala: 'lin', fmt: 'ms', cor: '#7d3c98',
+               padrao: () => 0 },
+  reverbBrilho:   { nome: 'Reverb: brilho do envio', curto: 'Brilho rev.', min: 200, max: 20000,
+               limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#a569bd',
+               padrao: () => 20000 },
+  reverbRetorno:  { nome: 'Reverb: retorno', curto: 'Retorno', min: 0, max: 2,
+               limites: [0, 4], escala: 'lin', fmt: 'pct1', cor: '#8e44ad',
+               escopo: 'master', padrao: () => 1 },
+  reverbAmortec:  { nome: 'Reverb: amortecimento', curto: 'Amortec.', min: 200, max: 20000,
+               limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#6c3483',
+               escopo: 'master', padrao: () => 20000 },
 
   // ---- FM ----
   'fm.razao':  { timbre: 'fm', chave: 'razao', nome: 'Razão (FM)', curto: 'Razão',
@@ -129,7 +156,11 @@ export const PARAMETROS = {
     cor: '#7f8c8d', padrao: c => tb(c).q ?? 4 },
 };
 
-export const GERAIS = ['dinamica', 'panorama', 'reverb', 'passaBaixa', 'passaAlta', 'filtroQ'];
+export const GERAIS = ['dinamica', 'panorama', 'reverb', 'passaBaixa', 'passaAlta', 'filtroQ',
+                       'eqFreq', 'eqQ', 'eqGanho',
+                       'reverbPreDelay', 'reverbBrilho', 'reverbRetorno', 'reverbAmortec'];
+/** Faixas mostradas no master quando ele ainda não tem escolha própria. */
+export const FAIXAS_MASTER = ['dinamica', 'passaBaixa', 'reverbRetorno'];
 
 const valorDe = (x, cam) => (typeof x === 'function' ? x(cam) : x);
 
@@ -139,6 +170,8 @@ export function ehParametro(id) { return Object.prototype.hasOwnProperty.call(PA
 export function aplicavel(id, cam) {
   const d = PARAMETROS[id];
   if (!d) return false;
+  if (cam && cam.ehMaster) return d.escopo === 'ambos' || d.escopo === 'master';
+  if (d.escopo === 'master') return false;
   if (!d.timbre) return true;
   const t = tb(cam);
   if (t.tipo !== d.timbre) return false;
@@ -299,7 +332,7 @@ export function textoEditavelParametro(id, v) {
 /** Unidade mostrada ao lado do campo de edição. */
 export function unidadeParametro(id) {
   const fmt = PARAMETROS[id] ? PARAMETROS[id].fmt : 'num';
-  return { pct1: '%', pct: '%', pan: 'L− / R+', hz: 'Hz', ms: 'ms' }[fmt] || '';
+  return { pct1: '%', pct: '%', pan: 'L− / R+', hz: 'Hz', ms: 'ms', db: 'dB' }[fmt] || '';
 }
 /** Inverso de textoEditavelParametro. Aceita vírgula decimal, unidade
  *  digitada (%, Hz, kHz, k, ms) e, no panorama, L30 / R30 / centro.
@@ -324,6 +357,8 @@ export function lerParametro(id, texto) {
     else if (s.endsWith('k')) { mult = 1000; s = s.slice(0, -1); }
   } else if (fmt === 'ms') {
     if (s.endsWith('ms')) s = s.slice(0, -2);
+  } else if (fmt === 'db') {
+    if (s.endsWith('db')) s = s.slice(0, -2);
   } else if (fmt === 'pct' || fmt === 'pct1') {
     if (s.endsWith('%')) s = s.slice(0, -1);
     if (fmt === 'pct1') mult = 0.01;
@@ -345,6 +380,7 @@ export function formatarParametro(id, v) {
     }
     case 'hz':   return v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${v.toFixed(1)} Hz`;
     case 'ms':   return `${v.toFixed(1)} ms`;
+    case 'db':   return `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`;
     case 'num1': return v.toFixed(1);
     default:     return v >= 100 ? v.toFixed(0) : v.toFixed(2);
   }

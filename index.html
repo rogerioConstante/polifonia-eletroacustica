@@ -34,7 +34,7 @@
       </div>
       <label>Volume master <input type="range" id="volMaster" min="0" max="1" step="0.01" value="0.8"><span id="volMasterVal">0.80</span></label>
       <label>Duração total (s) <input type="number" id="durTotal" min="1" max="600" value="30"></label>
-      <label>Tempo de reverb (s) <input type="number" id="reverbTempo" min="0.1" max="10" step="0.1" value="2"></label>
+      <label title="Cauda do reverb das camadas que não têm cauda própria">Tempo de reverb (s) <input type="number" id="reverbTempo" min="0.1" max="10" step="0.1" value="2"></label>
       <label><input type="checkbox" id="snapAltura"> Snap altura (semitons)</label>
     </section>
 
@@ -99,6 +99,16 @@
           </label>
         </div>
         <label>Volume <input type="range" id="cVol" min="0" max="1" step="0.01" value="0.8"><span id="cVolVal">0.80</span></label>
+        <div class="linhaReverb">
+          <label title="Duração da cauda do reverb desta camada. Vazio = tempo de reverb do projeto">Cauda do reverb
+            <input type="number" id="cRevCauda" min="0.1" max="20" step="0.1" placeholder="proj.">
+            <span>s</span>
+          </label>
+          <label title="Largura estéreo do reverb desta camada: 0% = mono, 100% = estéreo pleno">Largura
+            <input type="number" id="cRevLargura" min="0" max="100" step="5" value="100">
+            <span>%</span>
+          </label>
+        </div>
 
         <div id="blocoRitmo">
         <hr>
@@ -250,6 +260,7 @@
       <button id="btnSeguir" title="Seguir o cursor: durante a reprodução, a tela corre e o cursor fica no centro">⇥ Seguir</button>
       <span id="tempoAtual">0.00 s</span>
       <div id="medidor"><div id="medidorFill"></div></div>
+      <button id="btnMaster" title="Automação Master: as faixas de baixo passam a mostrar as curvas da saída geral (volume, filtros, EQ, retorno do reverb)">Automação Master</button>
       <span id="statusInfo">pronto</span>
     </div>
     <div id="canvasWrap">

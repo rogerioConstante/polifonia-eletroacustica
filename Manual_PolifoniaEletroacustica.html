@@ -376,7 +376,10 @@
 <h3>10.3 Parâmetros disponíveis</h3>
 <table>
   <tr><th>Grupo</th><th>Parâmetros</th><th>Vale para</th></tr>
-  <tr><td><strong>Gerais</strong></td><td>Dinâmica · Pan · Reverb · Filtro passa-baixa · Filtro passa-alta · Q dos filtros</td><td>Todas as camadas.</td></tr>
+  <tr><td><strong>Gerais</strong></td><td>Dinâmica · Pan · Reverb (envio) · Filtro passa-baixa · Filtro passa-alta · Q dos filtros</td><td>Todas as camadas.</td></tr>
+  <tr><td><strong>EQ bell</strong></td><td>Frequência · Q · Ganho (dB)</td><td>Todas as camadas e o master.</td></tr>
+  <tr><td><strong>Reverb</strong></td><td>Pré-delay (ms) · Brilho do envio (Hz)</td><td>Todas as camadas.</td></tr>
+  <tr><td></td><td>Retorno · Amortecimento (Hz)</td><td>Só no master (seção 10.5).</td></tr>
   <tr><td><strong>FM</strong></td><td>Razão · Índice</td><td>Timbre FM.</td></tr>
   <tr><td></td><td>Portadora / Centro do espectro</td><td>FM no Espectro esculpido.</td></tr>
   <tr><td><strong>Aditiva</strong></td><td>Nº de harmônicos · Inclinação</td><td>Timbre Aditiva.</td></tr>
@@ -388,7 +391,12 @@
 </table>
 <p>Se você trocar o timbre ou o objeto e o parâmetro de uma faixa deixar de valer, a faixa fica <strong>inativa</strong>: a curva continua guardada e volta a agir quando o parâmetro voltar a existir.</p>
 <p>Na Aditiva, o número de harmônicos pode ser fracionário na curva: o último harmônico entra e sai gradualmente, sem saltos.</p>
-<p>Os filtros passa-baixa e passa-alta só entram na cadeia de áudio quando a camada tem curva ligada para eles. Sem curva, o som não passa por nenhum filtro.</p>
+<p>Os filtros passa-baixa e passa-alta, o EQ bell, o pré-delay e o brilho do reverb só entram na cadeia de áudio quando há curva ligada para eles. Sem curva, o som não passa por eles.</p>
+<ul>
+  <li><strong>EQ bell:</strong> reforça (ganho positivo) ou corta (ganho negativo) uma região em torno da frequência central; o Q define a largura (Q alto = região estreita). Com ganho 0 dB não altera o som. Tem Q próprio, independente do Q dos filtros.</li>
+  <li><strong>Pré-delay:</strong> atraso entre o som e o início do seu reverb, de 0 a 500 ms. Variar o pré-delay durante o som causa um leve deslize de altura no reverb, como num delay analógico.</li>
+  <li><strong>Brilho do envio:</strong> passa-baixa no que a camada envia ao reverb: valores baixos dão reverberação mais escura só para aquela camada.</li>
+</ul>
 
 <h3>10.4 O diálogo ⚙</h3>
 <figure class="lateral"><img src="manual-img/dialogo-faixa.png" alt="Diálogo ⚙ da faixa do índice da FM, com a curva desligada."><figcaption>Diálogo ⚙ da faixa do índice da FM, com a curva desligada.</figcaption></figure>
@@ -399,6 +407,17 @@
   <tr><td><strong>Ímã</strong> <em>(razão da FM)</em></td><td>Prende os pontos em razões simples p/q (q ≤ 4), como 3/2 ou 5/4, inclusive os pontos já existentes.</td></tr>
   <tr><td><strong>Escala padrão</strong></td><td>Volta Mín./Máx. ao padrão do parâmetro.</td></tr>
   <tr><td><strong>Apagar curva</strong></td><td>Remove todos os pontos (pode ser desfeito com <kbd>Ctrl+Z</kbd>).</td></tr>
+</table>
+
+<h3>10.5 Automação Master</h3>
+<p>O botão <strong>Automação Master</strong>, ao lado do medidor de nível, faz as faixas de baixo mostrarem as curvas da <strong>saída geral</strong> em vez das da camada selecionada. As faixas ficam marcadas em vermelho à esquerda. Tudo funciona como nas camadas (escolher o parâmetro, ⚙, duplo clique para digitar o valor), mas o intervalo é a duração total do projeto. Clique de novo no botão, ou selecione uma camada, para voltar.</p>
+<table>
+  <tr><th>Parâmetro</th><th>Efeito</th></tr>
+  <tr><td><strong>Volume (master)</strong></td><td>Multiplica o volume master do painel (100% = sem mudança). Serve para fades gerais.</td></tr>
+  <tr><td><strong>Passa-baixa · Passa-alta · Q</strong></td><td>Filtros sobre a soma de todas as camadas, incluindo o reverb.</td></tr>
+  <tr><td><strong>EQ bell</strong></td><td>Frequência, Q e ganho, sobre a soma.</td></tr>
+  <tr><td><strong>Reverb: retorno</strong></td><td>Nível geral de todos os reverbs (100% = nível normal; até 400%).</td></tr>
+  <tr><td><strong>Reverb: amortecimento</strong></td><td>Passa-baixa nos retornos de reverb: cauda mais escura sem mudar o som direto.</td></tr>
 </table>
 
 <div class="note">Na FM do Espectro esculpido com referência <em>Centro do espectro</em>, variar a razão ou o índice muda o timbre, mas o centroide continua onde está: a portadora é recalculada a cada instante.</div>
@@ -474,9 +493,10 @@
   <li><strong>Solo (S):</strong> botão ao lado do nome. Se alguma camada estiver em solo, só as camadas em solo soam no ▶; as outras aparecem em cinza na lista.</li>
   <li><strong>M e S no topo da lista:</strong> agem em todas as camadas. Se alguma estiver muda (ou em solo), desligam o mudo (ou o solo) de todas; senão, ligam em todas. Ficam acesos enquanto houver alguma camada muda ou em solo.</li>
   <li>Clicar em M ou S não muda a seleção, e as duas ações podem ser desfeitas com <kbd>Ctrl+Z</kbd>.</li>
-  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual ao <em>tempo de reverb</em> do projeto + 0,5 s, para o reverb terminar sem corte. Durante a cauda, o cursor fica parado no fim da seleção.</li>
+  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual à maior cauda de reverb dessas camadas (com o pré-delay) + 0,5 s, para o reverb terminar sem corte. O WAV exportado usa a mesma regra. Durante a cauda, o cursor fica parado no fim da seleção.</li>
   <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
-  <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume.</li>
+  <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume, e a curva de volume do master (seção 10.5) por cima do volume master.</li>
+  <li><strong>Reverb da camada</strong> (painel, abaixo do volume): <em>Cauda do reverb</em> em segundos (vazio = o <em>Tempo de reverb</em> do projeto) e <em>Largura</em> estéreo do retorno (0% = mono, 100% = estéreo pleno). São fixos por camada. Camadas com a mesma cauda e a mesma largura compartilham um único reverb, o que poupa processamento; o quanto cada camada envia vem da faixa <em>Reverb (envio)</em>.</li>
 </ul>
 
 <!-- ══════════════════════════════════════════════ -->

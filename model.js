@@ -5,7 +5,7 @@
 // ============================================================
 
 import {
-  FAIXAS_PADRAO, MAX_FAIXAS, ehParametro, valorParametro,
+  FAIXAS_PADRAO, FAIXAS_MASTER, MAX_FAIXAS, ehParametro, valorParametro, aplicavel,
 } from './automacao.js';
 
 export function uid() {
@@ -158,6 +158,10 @@ export function criarCamada(vertices = []) {
     // de escala por parâmetro: { id: { min, max, ima } }.
     faixas: FAIXAS_PADRAO.slice(),
     escalas: {},
+    // Reverb da camada (fixos): cauda em s (null = tempo de reverb do
+    // projeto) e largura estéreo do retorno (0 = mono, 1 = estéreo pleno).
+    reverbCauda: null,
+    reverbLargura: 1,
     mudo: false,
     solo: false,
     origemSlots: 'poligono',
@@ -176,6 +180,7 @@ export function valorAutomacao(cam, tipo, t) {
 }
 
 export function extensaoTemporal(cam) {
+  if (cam && cam.ehMaster) return { t0: 0, t1: Math.max(0, estado.projeto.duracaoTotal) };
   if (!cam || !Array.isArray(cam.vertices) || cam.vertices.length < 3) return null;
   let t0 = Infinity, t1 = -Infinity;
   for (const v of cam.vertices) {
@@ -274,6 +279,7 @@ export function criarProjeto() {
     volumeMaster: 0.8,
     duracaoTotal: 30,
     reverbTempo: 2.0,
+    master: criarMaster(),
     camadas: [],
     relacoes: [],
   };
@@ -291,6 +297,7 @@ export const estado = {
   fMin: 55,
   oitavasVisiveis: 4,
   snapAltura: false,
+  modoMaster: false,   // faixas de automação mostram o master
   _undo: [],
   _redo: [],
 };
@@ -339,6 +346,7 @@ export function migrarProjeto(p) {
   novo.volumeMaster = typeof p.volumeMaster === 'number' ? p.volumeMaster : 0.8;
   novo.duracaoTotal = typeof p.duracaoTotal === 'number' ? p.duracaoTotal : 30;
   novo.reverbTempo  = typeof p.reverbTempo  === 'number' ? p.reverbTempo  : 2.0;
+  novo.master = migrarMaster(p.master);
   novo.camadas = Array.isArray(p.camadas) ? p.camadas.map(migrarCamada) : [];
   novo.relacoes = Array.isArray(p.relacoes)
     ? p.relacoes.map(r => ({ ...r, harmonico: normalizarHarmonico(r.harmonico) }))
@@ -354,7 +362,8 @@ function migrarCamada(c) {
                    'pulso','densidadeRitmica','padraoRitmico','semente',
                    'mudo','solo','origemSlots',
                    'multiplicadorDuracao','aleatoriedadeDuracao',
-                   'densidadeGliss', 'suavidadeBordaMs', 'suavidadeBordaMassaMs']) {
+                   'densidadeGliss', 'suavidadeBordaMs', 'suavidadeBordaMassaMs',
+                   'reverbCauda', 'reverbLargura']) {
     if (c[k] !== undefined) base[k] = c[k];
   }
 
@@ -412,6 +421,13 @@ function migrarCamada(c) {
     base.quantizacaoAltura = { modo: 'serie' };
     base.serieAlturas.ativa = false;
   }
+  migrarCurvas(base, c);
+  return base;
+}
+
+/** Copia automações, faixas e escalas válidas de `c` para `base`
+ *  (camada ou master). */
+function migrarCurvas(base, c) {
   if (c.automacoes && typeof c.automacoes === 'object') {
     for (const [id, pts] of Object.entries(c.automacoes)) {
       if (ehParametro(id) && Array.isArray(pts)) {
@@ -434,7 +450,35 @@ function migrarCamada(c) {
       base.escalas[id] = o;
     }
   }
+}
+
+// ------------------------------------------------------------
+// Master: curvas da saída geral (volume, filtros, EQ, retorno do reverb)
+// ------------------------------------------------------------
+export function criarMaster() {
+  return { id: 'master', ehMaster: true, automacoes: {}, faixas: FAIXAS_MASTER.slice(), escalas: {} };
+}
+function migrarMaster(m) {
+  const base = criarMaster();
+  if (m && typeof m === 'object') {
+    migrarCurvas(base, m);
+    base.faixas = base.faixas.filter(id => aplicavel(id, base));
+    if (!base.faixas.length) base.faixas = FAIXAS_MASTER.slice();
+  }
   return base;
+}
+export function masterDoProjeto(projeto = estado.projeto) {
+  if (!projeto.master) projeto.master = criarMaster();
+  return projeto.master;
+}
+/** Dono das faixas de automação na tela: o master (modo "Automação
+ *  Master") ou a camada selecionada. */
+export function donoAutomacao() {
+  return estado.modoMaster ? masterDoProjeto() : camadaSelecionada();
+}
+/** Camada ou master pelo id usado em estadoAutomacao. */
+export function donoPorId(id) {
+  return id === 'master' ? masterDoProjeto() : camadaPorId(id);
 }
 
 export function relacaoDaDependente(id) {

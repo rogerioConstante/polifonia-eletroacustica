@@ -9,7 +9,7 @@ import {
   camadaSelecionada, estaSelecionada, uid, timbrePadrao,
   pontoAutomacao, criarRelacaoDaSelecao, removerRelacao,
   normalizarEnvelope, extensaoTemporal, TIMBRES_ESCULPIDO,
-  harmonicoPadrao, TRATAMENTOS_HARMONICOS,
+  harmonicoPadrao, TRATAMENTOS_HARMONICOS, donoAutomacao, donoPorId,
 } from './model.js';
 import { resumoHarmonico } from './harmonia.js';
 import {
@@ -29,7 +29,7 @@ import { parseSerie, resumoSerie } from './serie.js';
 import { listarArquivos, urlArquivo } from './arquivos.js';
 import { portadoraEsculpido } from './continuo.js';
 import {
-  MAX_FAIXAS, FAIXAS_PADRAO, PARAMETROS, GERAIS, parametrosDisponiveis, aplicavel,
+  MAX_FAIXAS, FAIXAS_PADRAO, FAIXAS_MASTER, PARAMETROS, GERAIS, parametrosDisponiveis, aplicavel,
   nomeParametro, curtoParametro, corParametro, escalaDe, desnormalizar, normalizar,
   limitesParametro, temCurva, temPontos, curvaDesligada, imaRazao, formatarParametro,
   textoEditavelParametro, unidadeParametro, lerParametro,
@@ -114,6 +114,26 @@ function seguirCursor() {
 /** Rolagem ou zoom feitos à mão durante a reprodução. */
 function interacaoManualTela() { if (motor.tocando) seguirPausado = true; }
 
+// -------- Automação Master --------
+// Alterna as faixas de baixo entre a camada selecionada e o master.
+export function definirModoMaster(ligado) {
+  estado.modoMaster = !!ligado;
+  estadoAutomacao.selecionada = null; estadoAutomacao.arrasto = null;
+  const b = document.getElementById('btnMaster');
+  if (b) b.classList.toggle('ativo', estado.modoMaster);
+  renderizarFaixas(true); marcarRender();
+}
+function ligarMaster() {
+  const b = document.getElementById('btnMaster'); if (!b) return;
+  b.onclick = () => {
+    definirModoMaster(!estado.modoMaster);
+    setStatus(estado.modoMaster
+      ? 'Automação Master: as faixas mostram a saída geral'
+      : 'faixas da camada selecionada');
+  };
+}
+let ultimaSelecaoVista = '';
+
 function ligarSeguir() {
   const b = document.getElementById('btnSeguir'); if (!b) return;
   const atualizar = () => {
@@ -155,6 +175,7 @@ function irParaInicio() {
 // -------- Transporte --------
 function ligarTransporte() {
   ligarSeguir();
+  ligarMaster();
   const btnPlay = document.getElementById('btnPlay');
   const btnPlayCamada = document.getElementById('btnPlayCamada');
   const btnStop = document.getElementById('btnStop');
@@ -199,17 +220,19 @@ function atualizarBotaoCamada() {
 // -------- Automações: faixas dinâmicas --------
 let assinaturaFaixas = '';
 function faixasDaCamada(cam) {
-  return (cam && Array.isArray(cam.faixas) && cam.faixas.length) ? cam.faixas : FAIXAS_PADRAO;
+  if (cam && Array.isArray(cam.faixas) && cam.faixas.length) return cam.faixas;
+  return cam && cam.ehMaster ? FAIXAS_MASTER : FAIXAS_PADRAO;
 }
 
 /** Monta as faixas da camada selecionada (só quando algo mudou). */
 export function renderizarFaixas(forcar = false) {
   const cont = document.getElementById('automacoes'); if (!cont) return;
-  const cam = camadaSelecionada();
+  const cam = donoAutomacao();
   const faixas = faixasDaCamada(cam);
   const t = (cam && cam.timbre) || {};
   const comCurva = cam ? Object.keys(PARAMETROS).filter(id => temPontos(cam, id))
     .map(id => curvaDesligada(cam, id) ? id + ':off' : id) : [];
+  cont.classList.toggle('modoMaster', !!(cam && cam.ehMaster));
   const assin = JSON.stringify([cam && cam.id, faixas, t.tipo, t.material, t.referencia,
                                 cam && cam.tipoObjeto, comCurva]);
   if (!forcar && assin === assinaturaFaixas) return;
@@ -240,7 +263,7 @@ export function renderizarFaixas(forcar = false) {
       grupo.appendChild(o);
     };
     const gG = document.createElement('optgroup'); gG.label = 'Gerais';
-    for (const pid of GERAIS) opcao(gG, pid);
+    for (const pid of GERAIS) if (!cam || aplicavel(pid, cam)) opcao(gG, pid);
     sel.appendChild(gG);
     const deTimbre = disp.filter(pid => !GERAIS.includes(pid));
     if (deTimbre.length) {
@@ -256,7 +279,7 @@ export function renderizarFaixas(forcar = false) {
     sel.value = id;
     sel.style.setProperty('--cor-texto-faixa', corParametro(id));
     sel.addEventListener('change', () => {
-      const c = camadaSelecionada(); if (!c) return;
+      const c = donoAutomacao(); if (!c) return;
       pushUndo();
       c.faixas = faixasDaCamada(c).slice();
       c.faixas[idx] = sel.value;
@@ -277,7 +300,7 @@ export function renderizarFaixas(forcar = false) {
     bRem.textContent = '×'; bRem.title = 'Remover esta faixa (a curva fica guardada)';
     bRem.disabled = !cam || faixas.length <= 1;
     bRem.addEventListener('click', () => {
-      const c = camadaSelecionada(); if (!c) return;
+      const c = donoAutomacao(); if (!c) return;
       pushUndo();
       c.faixas = faixasDaCamada(c).filter((_, i) => i !== idx);
       estadoAutomacao.selecionada = null;
@@ -299,7 +322,7 @@ export function renderizarFaixas(forcar = false) {
   bAdd.title = `Adicionar faixa de automação (até ${MAX_FAIXAS})`;
   bAdd.disabled = !cam || faixas.length >= MAX_FAIXAS;
   bAdd.addEventListener('click', () => {
-    const c = camadaSelecionada(); if (!c) return;
+    const c = donoAutomacao(); if (!c) return;
     const atuais = faixasDaCamada(c);
     if (atuais.length >= MAX_FAIXAS) return;
     const livres = parametrosDisponiveis(c).filter(pid => !atuais.includes(pid));
@@ -324,7 +347,7 @@ function fecharDlgFaixa() {
 }
 function arredondar(v) { return +(+v).toPrecision(5); }
 function preencherDlgFaixa() {
-  const cam = camadaSelecionada(); const id = dlgFaixaParam;
+  const cam = donoAutomacao(); const id = dlgFaixaParam;
   if (!cam || !id) return;
   const d = PARAMETROS[id];
   const esc = escalaDe(cam, id);
@@ -345,7 +368,7 @@ function preencherDlgFaixa() {
     'os valores da curva ficam como estão.';
 }
 function abrirDlgFaixa(id, fxEl) {
-  const cam = camadaSelecionada(); if (!cam) return;
+  const cam = donoAutomacao(); if (!cam) return;
   const dlg = document.getElementById('dlgFaixa'); if (!dlg) return;
   dlgFaixaParam = id;
   preencherDlgFaixa();
@@ -360,9 +383,9 @@ function ligarDlgFaixa() {
   const ajuste = (cam, id) => (cam.escalas = cam.escalas || {}, cam.escalas[id] = cam.escalas[id] || {});
   for (const campoId of ['fxMin', 'fxMax']) {
     const el = document.getElementById(campoId);
-    el.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
+    el.addEventListener('focus', () => { if (donoAutomacao()) pushUndo(); });
     el.addEventListener('change', () => {
-      const cam = camadaSelecionada(); const id = dlgFaixaParam;
+      const cam = donoAutomacao(); const id = dlgFaixaParam;
       if (!cam || !id) return;
       const [lo, hi] = limitesParametro(id, cam);
       const log = PARAMETROS[id].escala === 'log';
@@ -377,7 +400,7 @@ function ligarDlgFaixa() {
     });
   }
   document.getElementById('fxIma').addEventListener('change', (e) => {
-    const cam = camadaSelecionada(); const id = dlgFaixaParam;
+    const cam = donoAutomacao(); const id = dlgFaixaParam;
     if (!cam || !id) return;
     pushUndo();
     const a = ajuste(cam, id);
@@ -390,7 +413,7 @@ function ligarDlgFaixa() {
     marcarRender();
   });
   document.getElementById('fxLigada').addEventListener('change', (e) => {
-    const cam = camadaSelecionada(); const id = dlgFaixaParam;
+    const cam = donoAutomacao(); const id = dlgFaixaParam;
     if (!cam || !id || !temPontos(cam, id)) return;
     pushUndo();
     const a = ajuste(cam, id);
@@ -402,14 +425,14 @@ function ligarDlgFaixa() {
     if (fx) abrirDlgFaixa(id, fx);
   });
   document.getElementById('fxPadrao').addEventListener('click', () => {
-    const cam = camadaSelecionada(); const id = dlgFaixaParam;
+    const cam = donoAutomacao(); const id = dlgFaixaParam;
     if (!cam || !id) return;
     pushUndo();
     const a = ajuste(cam, id); delete a.min; delete a.max;
     preencherDlgFaixa(); marcarRender();
   });
   document.getElementById('fxApagar').addEventListener('click', () => {
-    const cam = camadaSelecionada(); const id = dlgFaixaParam;
+    const cam = donoAutomacao(); const id = dlgFaixaParam;
     if (!cam || !id || !temPontos(cam, id)) return;
     pushUndo();
     cam.automacoes[id] = [];
@@ -456,7 +479,7 @@ function posNoCanvas(cv, e) {
 function onAutomacaoMouseDown(e) {
   if (e.button !== 0) return;
   const cv = e.target.closest('.faixaCanvas'); if (!cv) return;
-  const cam = camadaSelecionada(); if (!cam) return;
+  const cam = donoAutomacao(); if (!cam) return;
   const { x, y } = posNoCanvas(cv, e);
   const tipo = cv.parentElement.dataset.tipo;
   if (!aplicavel(tipo, cam)) { setStatus('parâmetro inativo para o timbre / objeto atual'); return; }
@@ -485,7 +508,7 @@ function onAutomacaoMouseDown(e) {
 }
 function onAutomacaoMouseMove(e) {
   const arr = estadoAutomacao.arrasto; if (!arr) return;
-  const cam = camadaPorId(arr.camId); if (!cam) return;
+  const cam = donoPorId(arr.camId); if (!cam) return;
   const cont = document.getElementById('automacoes');
   const cv = cont.querySelector(`.faixa[data-tipo="${arr.tipo}"] .faixaCanvas`); if (!cv) return;
   const { x, y } = posNoCanvas(cv, e);
@@ -500,7 +523,7 @@ function onAutomacaoMouseMove(e) {
 }
 function onAutomacaoMouseUp() {
   if (estadoAutomacao.arrasto) {
-    const cam = camadaSelecionada();
+    const cam = donoAutomacao();
     if (cam) {
       const tipo = estadoAutomacao.arrasto.tipo;
       const pts = cam.automacoes[tipo]; pts.sort((a, b) => a.t - b.t);
@@ -511,7 +534,7 @@ function onAutomacaoMouseUp() {
 }
 function onAutomacaoDblClick(e) {
   const cv = e.target.closest('.faixaCanvas'); if (!cv) return;
-  const cam = camadaSelecionada(); if (!cam) return;
+  const cam = donoAutomacao(); if (!cam) return;
   const { x, y } = posNoCanvas(cv, e);
   const hit = automacaoHitTest(cv, x, y);
   if (!hit || hit.idx < 0) return;
@@ -609,7 +632,7 @@ function fecharEditorPonto(aplicar) {
   div.remove();
 }
 function removerPontoAutomacao(tipo, ponto) {
-  const cam = camadaSelecionada(); if (!cam) return;
+  const cam = donoAutomacao(); if (!cam) return;
   const pts = cam.automacoes[tipo]; if (!pts) return;
   const idx = pts.indexOf(ponto); if (idx < 0) return;
   pushUndo(); pts.splice(idx, 1);
@@ -855,7 +878,7 @@ function campoDeTexto(el) {
 }
 function pontoAutomacaoValido(sel) {
   if (!sel || !sel.ponto) return false;
-  const cam = camadaSelecionada();
+  const cam = donoAutomacao();
   if (!cam || cam.id !== sel.camId) return false;
   const pts = cam.automacoes && cam.automacoes[sel.tipo];
   return !!pts && pts.includes(sel.ponto);
@@ -869,6 +892,7 @@ function ligarTeclado() {
       const sel = estadoAutomacao.selecionada;
       if (pontoAutomacaoValido(sel)) { removerPontoAutomacao(sel.tipo, sel.ponto); return; }
       estadoAutomacao.selecionada = null;
+      if (estado.modoMaster) { setStatus('modo Automação Master: selecione um ponto para apagar'); return; }
       excluirSelecao(); return;
     }
     if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
@@ -998,6 +1022,14 @@ function ligarPainelCamada() {
     cVol:    (c, el) => { c.volume = +el.value; },
     cNGliss: (c, el) => { c.densidadeGliss = Math.max(2, Math.min(100, Math.round(+el.value) || 2)); },
     cSuavBorda: (c, el) => { c.suavidadeBordaMs = Math.max(0, Math.min(2000, +el.value || 0)); },
+    cRevCauda: (c, el) => {
+      const v = parseFloat(String(el.value).replace(',', '.'));
+      c.reverbCauda = v > 0 ? Math.max(0.1, Math.min(20, v)) : null;
+    },
+    cRevLargura: (c, el) => {
+      const v = +el.value;
+      c.reverbLargura = Number.isFinite(v) ? Math.max(0, Math.min(100, v)) / 100 : 1;
+    },
     cSuavBordaMassa: (c, el) => { c.suavidadeBordaMassaMs = Math.max(0, Math.min(2000, +el.value || 0)); },
     cDens:   (c, el) => { c.densidadeRitmica = +el.value; },
     cSemente:(c, el) => { c.semente = +el.value; },
@@ -1663,6 +1695,12 @@ function onRelacaoSliderChange(relId, campo, valor, elSaida) {
 // -------- Atualizar painel --------
 export function atualizarPainel() {
   const cam = camadaSelecionada();
+  // Selecionar outra camada sai do modo Automação Master.
+  const chaveSel = estado.selecao.join(',');
+  if (chaveSel !== ultimaSelecaoVista) {
+    ultimaSelecaoVista = chaveSel;
+    if (estado.modoMaster && estado.selecao.length) definirModoMaster(false);
+  }
   const props = document.getElementById('propsCamada');
   const sem = document.getElementById('semCamada');
 
@@ -1689,6 +1727,9 @@ export function atualizarPainel() {
     document.getElementById('cTipo').value = cam.tipoObjeto;
     document.getElementById('cVol').value = cam.volume;
     document.getElementById('cVolVal').textContent = (+cam.volume).toFixed(2);
+    document.getElementById('cRevCauda').value = cam.reverbCauda > 0 ? cam.reverbCauda : '';
+    document.getElementById('cRevCauda').placeholder = String(estado.projeto.reverbTempo ?? 2);
+    document.getElementById('cRevLargura').value = Math.round((cam.reverbLargura ?? 1) * 100);
     document.getElementById('cPulso').value = cam.pulso;
     document.getElementById('cBpm').value = cam.andamento;
     document.getElementById('cDens').value = cam.densidadeRitmica;

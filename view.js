@@ -4,7 +4,7 @@
 // Licença GPL-3.0 ou posterior (ver LICENSE).
 // ============================================================
 
-import { estado, estaSelecionada, camadaSelecionada, extensaoTemporal } from './model.js';
+import { estado, estaSelecionada, camadaSelecionada, extensaoTemporal, donoAutomacao } from './model.js';
 import {
   escalaDe, normalizar, aplicavel, padraoParametro, formatarParametro,
   corParametro, nomeRazao, curvaDesligada,
@@ -315,7 +315,7 @@ export const estadoAutomacao = {
 export function desenharAutomacoes() {
   const cont = document.getElementById('automacoes');
   if (!cont) return;
-  const cam = camadaSelecionada();
+  const cam = donoAutomacao();
 
   const ext = cam ? extensaoTemporal(cam) : null;
   const t0 = ext ? ext.t0 : null;
@@ -529,7 +529,7 @@ function desenharCurva(c, pts, tipo, w, h, camId, xT, t0, t1, esc, desligada = f
 }
 
 export function automacaoHitTest(canvasEl, x, y) {
-  const cam = camadaSelecionada();
+  const cam = donoAutomacao();
   if (!cam) return null;
   const tipo = canvasEl.parentElement.dataset.tipo;
   const h = canvasEl.getBoundingClientRect().height;

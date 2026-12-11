@@ -11,11 +11,14 @@
 // incluindo as automações de dinâmica, panorama e reverb — que
 // antes ficavam de fora.
 
-import { calcularEventos, construirGrafo, prepararContinuos } from './audio.js';
+import { calcularEventos, construirGrafo, prepararContinuos, caudaSelecao } from './audio.js';
 
 export async function renderizarOffline(projeto, opcoes = {}, progresso = null) {
   const sampleRate = opcoes.sampleRate || 44100;
-  const duracaoExtra = opcoes.duracaoExtra != null ? opcoes.duracaoExtra : 2.0;
+  // Cauda: o reverb mais longo das camadas exportadas termina sem corte.
+  const ids = opcoes.somenteCamadaId ? new Set([].concat(opcoes.somenteCamadaId)) : null;
+  const cams = projeto.camadas.filter(c => !ids || ids.has(c.id));
+  const duracaoExtra = opcoes.duracaoExtra != null ? opcoes.duracaoExtra : caudaSelecao(projeto, cams);
   const dur = Math.max(0.5, projeto.duracaoTotal + duracaoExtra);
 
   const { eventos } = calcularEventos(projeto, opcoes.somenteCamadaId || null);

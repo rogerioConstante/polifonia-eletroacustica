@@ -348,3 +348,10 @@ button.ms.msSolo.ligado, #btnSoloTodas.ligado { background: #c9a227; color: #222
 #editorPonto .epUn { min-width: 44px; color: #aaa; }
 #editorPonto label:has(select) select { width: 130px; }
 #editorPonto .epDica { margin-top: 4px; color: #999; font-size: 11px; }
+
+/* Automação Master */
+#btnMaster { margin-left: 6px; }
+#automacoes.modoMaster { box-shadow: inset 3px 0 0 #c0392b; }
+#automacoes.modoMaster .faixaLabel { background: #3a2a2a; }
+.linhaReverb { display: flex; gap: 10px; flex-wrap: wrap; }
+.linhaReverb input[type=number] { width: 56px; }

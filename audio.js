@@ -34,12 +34,22 @@ import { aplicarRelacoes } from './relations.js';
 import { parseSerie } from './serie.js';
 import { versaoArquivo, decodificarArquivo } from './arquivos.js';
 
-/** Cauda do "▶ Seleção": tempo para o reverb terminar depois do fim da
- *  seleção (tempo de reverb do projeto + 0,5 s). O cursor fica parado no
- *  fim da seleção enquanto a cauda soa. */
-export function caudaSelecao(projeto) {
-  const rev = projeto && projeto.reverbTempo > 0 ? projeto.reverbTempo : 2;
-  return rev + 0.5;
+/** Cauda depois do fim: tempo para o reverb terminar (maior cauda das
+ *  camadas que tocam + maior pré-delay + 0,5 s). Usada no "▶ Seleção"
+ *  (cursor parado no fim da seleção enquanto a cauda soa) e no WAV.
+ *  cams: camadas consideradas (padrão: todas). */
+export function caudaSelecao(projeto, cams = null) {
+  const lista = (cams || (projeto && projeto.camadas) || []);
+  let maior = 0;
+  for (const c of lista) {
+    let pre = 0;
+    if (temCurva(c, 'reverbPreDelay')) {
+      for (const p of c.automacoes.reverbPreDelay) pre = Math.max(pre, Math.min(500, p.v) / 1000);
+    }
+    maior = Math.max(maior, caudaReverbCamada(c, projeto) + pre);
+  }
+  if (!lista.length) maior = projeto && projeto.reverbTempo > 0 ? projeto.reverbTempo : 2;
+  return maior + 0.5;
 }
 
 // ------------------------------------------------------------
@@ -858,18 +868,118 @@ export function calcularEventos(projeto, somenteCamadaId = null) {
 // ------------------------------------------------------------
 // criarGrafo / agendarEventos / construirGrafo
 // ------------------------------------------------------------
+// Cadeia de cada camada:
+//   síntese → dinâmica → [passa-alta] → [passa-baixa] → [bell] → volume → panorama → somaMaster
+//                                                           ↘ envio → [pré-delay] → [brilho] → reverb do grupo
+// Reverbs: um por combinação (cauda, largura) das camadas que tocam; os
+// retornos somam em `retorno` → [amortecimento] → somaMaster.
+// Master: somaMaster → [passa-alta] → [passa-baixa] → [bell] → volume (curva)
+//         → master (volume do projeto; fade do parar) → saída.
+// Filtros, bell, pré-delay, brilho e amortecimento só entram na cadeia
+// quando há curva para eles: sem curva, o som fica intacto.
+const RETORNO_REVERB = 0.9;  // nível do retorno com a curva em 100%
+
+/** Cauda (s) do reverb da camada: a própria ou a do projeto. */
+export function caudaReverbCamada(cam, projeto) {
+  const c = cam && Number(cam.reverbCauda);
+  if (c > 0) return Math.max(0.1, Math.min(20, c));
+  return projeto && projeto.reverbTempo > 0 ? projeto.reverbTempo : 2;
+}
+function larguraReverbCamada(cam) {
+  const w = cam && Number(cam.reverbLargura);
+  return Number.isFinite(w) ? Math.max(0, Math.min(1, w)) : 1;
+}
+
+/** Largura estéreo em mid/side: L' = L·(1+w)/2 + R·(1−w)/2 (e o
+ *  simétrico). Com w = 1 não cria nada. */
+function criarLargura(ctx, w, todos) {
+  if (w >= 0.999) return null;
+  const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2);
+  const a = (1 + w) / 2, b = (1 - w) / 2;
+  for (const [de, para, k] of [[0, 0, a], [1, 0, b], [1, 1, a], [0, 1, b]]) {
+    const g = ctx.createGain(); g.gain.value = k;
+    split.connect(g, de); g.connect(merge, 0, para);
+    todos.push(g);
+  }
+  todos.push(split, merge);
+  return { entrada: split, saida: merge };
+}
+
+/** Filtros (passa-alta, passa-baixa) e bell de uma cadeia, conforme as
+ *  curvas do dono (camada ou master). Devolve o último nó. */
+function cadeiaFiltros(ctx, dono, ultimo, nos, tIni, todos) {
+  for (const [id, tipo, chave] of [['passaAlta', 'highpass', 'hp'], ['passaBaixa', 'lowpass', 'lp']]) {
+    if (!temCurva(dono, id)) continue;
+    const fl = ctx.createBiquadFilter();
+    fl.type = tipo;
+    fl.frequency.value = freqFiltro(ctx, valorAutomacao(dono, id, tIni));
+    fl.Q.value = Math.max(0.0001, valorAutomacao(dono, 'filtroQ', tIni));
+    ultimo.connect(fl); ultimo = fl;
+    nos[chave] = fl; todos.push(fl);
+  }
+  if (temCurva(dono, 'eqFreq') || temCurva(dono, 'eqQ') || temCurva(dono, 'eqGanho')) {
+    const eq = ctx.createBiquadFilter();
+    eq.type = 'peaking';
+    eq.frequency.value = freqFiltro(ctx, valorAutomacao(dono, 'eqFreq', tIni));
+    eq.Q.value = Math.max(0.0001, valorAutomacao(dono, 'eqQ', tIni));
+    eq.gain.value = valorAutomacao(dono, 'eqGanho', tIni);
+    ultimo.connect(eq); ultimo = eq;
+    nos.eq = eq; todos.push(eq);
+  }
+  return ultimo;
+}
+
 export function criarGrafo(ctx, projeto, opcoes = {}) {
+  const todos = [];
+  const tIni = opcoes.deTempo || 0;
+  const mDono = projeto.master || { ehMaster: true, automacoes: {}, escalas: {} };
+
+  // ---- Master ----
   const master = ctx.createGain();
   master.gain.value = projeto.volumeMaster;
-
-  const convolver = ctx.createConvolver();
-  convolver.buffer = criarIR(ctx, projeto.reverbTempo || 2);
-  const reverbGain = ctx.createGain();
-  reverbGain.gain.value = 0.9;
-  convolver.connect(reverbGain);
-  reverbGain.connect(master);
   master.connect(ctx.destination);
+  const somaMaster = ctx.createGain();
+  const nosMaster = { dono: mDono, hp: null, lp: null, eq: null };
+  const fimMaster = cadeiaFiltros(ctx, mDono, somaMaster, nosMaster, tIni, todos);
+  const volMaster = ctx.createGain();
+  volMaster.gain.value = valorAutomacao(mDono, 'dinamica', tIni);
+  fimMaster.connect(volMaster); volMaster.connect(master);
+  nosMaster.volume = volMaster;
+  todos.push(somaMaster, volMaster);
 
+  // ---- Retorno geral do reverb ----
+  const retorno = ctx.createGain();
+  retorno.gain.value = RETORNO_REVERB * valorAutomacao(mDono, 'reverbRetorno', tIni);
+  let fimRetorno = retorno;
+  if (temCurva(mDono, 'reverbAmortec')) {
+    const am = ctx.createBiquadFilter();
+    am.type = 'lowpass'; am.Q.value = 0.707;
+    am.frequency.value = freqFiltro(ctx, valorAutomacao(mDono, 'reverbAmortec', tIni));
+    retorno.connect(am); fimRetorno = am;
+    nosMaster.amortec = am; todos.push(am);
+  }
+  fimRetorno.connect(somaMaster);
+  nosMaster.retorno = retorno;
+  todos.push(retorno);
+
+  // ---- Reverbs por (cauda, largura) ----
+  const reverbs = new Map();
+  const reverbDe = (cam) => {
+    const cauda = caudaReverbCamada(cam, projeto), w = larguraReverbCamada(cam);
+    const chave = `${cauda}|${w}`;
+    if (!reverbs.has(chave)) {
+      const conv = ctx.createConvolver();
+      conv.buffer = criarIR(ctx, cauda);
+      const larg = criarLargura(ctx, w, todos);
+      if (larg) { conv.connect(larg.entrada); larg.saida.connect(retorno); }
+      else conv.connect(retorno);
+      todos.push(conv);
+      reverbs.set(chave, conv);
+    }
+    return reverbs.get(chave);
+  };
+
+  // ---- Camadas ----
   const camadas = new Map();
   const soloGlobal = projeto.camadas.some(c => c.solo);
   const filtro = conjuntoFiltro(opcoes.somenteCamadaId);
@@ -886,27 +996,34 @@ export function criarGrafo(ctx, projeto, opcoes = {}) {
     const g = ctx.createGain(); g.gain.value = cam.volume != null ? cam.volume : 0.8;
     const pan = ctx.createStereoPanner(); pan.pan.value = 0;
     const send = ctx.createGain(); send.gain.value = 0;
+    todos.push(dinamica, g, pan, send);
 
-    // Filtros passa-alta e passa-baixa: só entram na cadeia quando a
-    // camada tem curva para eles (sem curva, o som fica intacto).
-    const tIni = opcoes.deTempo || 0;
-    const nos = { dinamica, gain: g, panner: pan, send, hp: null, lp: null };
-    let ultimo = dinamica;
-    for (const [id, tipo, chave] of [['passaAlta', 'highpass', 'hp'], ['passaBaixa', 'lowpass', 'lp']]) {
-      if (!temCurva(cam, id)) continue;
-      const fl = ctx.createBiquadFilter();
-      fl.type = tipo;
-      fl.frequency.value = freqFiltro(ctx, valorAutomacao(cam, id, tIni));
-      fl.Q.value = Math.max(0.0001, valorAutomacao(cam, 'filtroQ', tIni));
-      ultimo.connect(fl); ultimo = fl;
-      nos[chave] = fl;
-    }
+    const nos = { dinamica, gain: g, panner: pan, send, hp: null, lp: null, eq: null,
+                  preDelay: null, brilho: null };
+    const ultimo = cadeiaFiltros(ctx, cam, dinamica, nos, tIni, todos);
     ultimo.connect(g);
-    g.connect(pan); pan.connect(master);
-    g.connect(send); send.connect(convolver);
+    g.connect(pan); pan.connect(somaMaster);
+
+    // Envio: volume → envio → [pré-delay] → [brilho] → reverb do grupo.
+    g.connect(send);
+    let fimEnvio = send;
+    if (temCurva(cam, 'reverbPreDelay')) {
+      const dl = ctx.createDelay(0.6);
+      dl.delayTime.value = Math.min(0.5, valorAutomacao(cam, 'reverbPreDelay', tIni) / 1000);
+      fimEnvio.connect(dl); fimEnvio = dl;
+      nos.preDelay = dl; todos.push(dl);
+    }
+    if (temCurva(cam, 'reverbBrilho')) {
+      const br = ctx.createBiquadFilter();
+      br.type = 'lowpass'; br.Q.value = 0.707;
+      br.frequency.value = freqFiltro(ctx, valorAutomacao(cam, 'reverbBrilho', tIni));
+      fimEnvio.connect(br); fimEnvio = br;
+      nos.brilho = br; todos.push(br);
+    }
+    fimEnvio.connect(reverbDe(cam));
     camadas.set(cam.id, nos);
   }
-  return { master, convolver, reverbGain, camadas, fontesContinuas: [] };
+  return { master, nosMaster, camadas, todos, fontesContinuas: [] };
 }
 
 function freqFiltro(ctx, f) {
@@ -933,6 +1050,7 @@ export function agendarEventos(ctx, projeto, eventos, grafo, opcoes = {}) {
     }
   }
   agendarAutomacoes(ctx, projeto, grafo.camadas, inicioCtx, deTempo, janelaAte);
+  agendarAutomacoesMaster(ctx, projeto, grafo.nosMaster, inicioCtx, deTempo, janelaAte);
 }
 
 function agendarAutomacoes(ctx, projeto, camadas, inicioCtx, deTempo, janelaAte) {
@@ -950,15 +1068,52 @@ function agendarAutomacoes(ctx, projeto, camadas, inicioCtx, deTempo, janelaAte)
       try { nos.dinamica.gain.linearRampToValueAtTime(Math.max(0.0001, din), tAbs); } catch(_){}
       try { nos.panner.pan.linearRampToValueAtTime(panNorm * 2 - 1, tAbs); } catch(_){}
       try { nos.send.gain.linearRampToValueAtTime(rev * 0.8, tAbs); } catch(_){}
-      if (nos.hp || nos.lp) {
-        const q = Math.max(0.0001, valorAutomacao(cam, 'filtroQ', t));
-        for (const [fl, id] of [[nos.hp, 'passaAlta'], [nos.lp, 'passaBaixa']]) {
-          if (!fl) continue;
-          try { fl.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(cam, id, t)), tAbs); } catch(_){}
-          try { fl.Q.linearRampToValueAtTime(q, tAbs); } catch(_){}
-        }
+      rampasFiltros(ctx, cam, nos, t, tAbs);
+      if (nos.preDelay) {
+        const d = Math.max(0, Math.min(0.5, valorAutomacao(cam, 'reverbPreDelay', t) / 1000));
+        try { nos.preDelay.delayTime.linearRampToValueAtTime(d, tAbs); } catch(_){}
+      }
+      if (nos.brilho) {
+        try { nos.brilho.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(cam, 'reverbBrilho', t)), tAbs); } catch(_){}
       }
     }
+  }
+}
+
+/** Rampas dos filtros e do bell de uma cadeia (camada ou master). */
+function rampasFiltros(ctx, dono, nos, t, tAbs) {
+  if (nos.hp || nos.lp) {
+    const q = Math.max(0.0001, valorAutomacao(dono, 'filtroQ', t));
+    for (const [fl, id] of [[nos.hp, 'passaAlta'], [nos.lp, 'passaBaixa']]) {
+      if (!fl) continue;
+      try { fl.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(dono, id, t)), tAbs); } catch(_){}
+      try { fl.Q.linearRampToValueAtTime(q, tAbs); } catch(_){}
+    }
+  }
+  if (nos.eq) {
+    try { nos.eq.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(dono, 'eqFreq', t)), tAbs); } catch(_){}
+    try { nos.eq.Q.linearRampToValueAtTime(Math.max(0.0001, valorAutomacao(dono, 'eqQ', t)), tAbs); } catch(_){}
+    try { nos.eq.gain.linearRampToValueAtTime(valorAutomacao(dono, 'eqGanho', t), tAbs); } catch(_){}
+  }
+}
+
+/** Curvas do master: volume, filtros, bell, retorno e amortecimento. */
+function agendarAutomacoesMaster(ctx, projeto, nm, inicioCtx, deTempo, janelaAte) {
+  if (!nm) return;
+  const m = nm.dono;
+  const PASSO = 0.03;
+  const tIni = Math.max(0, deTempo);
+  const tFim = isFinite(janelaAte) ? janelaAte : projeto.duracaoTotal + 30;
+  for (let t = tIni; t <= tFim + 1e-9; t += PASSO) {
+    const tAbs = inicioCtx + t;
+    try { nm.volume.gain.linearRampToValueAtTime(Math.max(0.0001, valorAutomacao(m, 'dinamica', t)), tAbs); } catch(_){}
+    try { nm.retorno.gain.linearRampToValueAtTime(RETORNO_REVERB * valorAutomacao(m, 'reverbRetorno', t), tAbs); } catch(_){}
+    if (nm.amortec) {
+      try { nm.amortec.frequency.linearRampToValueAtTime(freqFiltro(ctx, valorAutomacao(m, 'reverbAmortec', t)), tAbs); } catch(_){}
+    }
+    rampasFiltros(ctx, m, nm, t, tAbs);
+    // Depois do fim do projeto as curvas valem o último ponto: basta uma rampa.
+    if (t > projeto.duracaoTotal + PASSO) break;
   }
 }
 
@@ -1141,14 +1296,7 @@ export const motor = {
       try { src.disconnect(); } catch(_){}
     }
     try { grafo.master.disconnect(); } catch(_){}
-    for (const c of grafo.camadas.values()) {
-      try { c.dinamica.disconnect(); } catch(_){}
-      try { c.gain.disconnect(); } catch(_){}
-      try { c.panner.disconnect(); } catch(_){}
-      try { c.send.disconnect(); } catch(_){}
-      if (c.hp) try { c.hp.disconnect(); } catch(_){}
-      if (c.lp) try { c.lp.disconnect(); } catch(_){}
-    }
+    for (const no of grafo.todos || []) { try { no.disconnect(); } catch(_){} }
     if (this.grafo === grafo) this.grafo = null;
   },
 
@@ -1191,7 +1339,7 @@ export async function tocarSomenteSelecionada() {
   const t1 = Math.min(estado.projeto.duracaoTotal, Math.max(...ts));
   if (t1 <= t0) return false;
   const iniciou = await motor.play(t0, { somenteCamadaId: cams.map(c => c.id),
-                                        ate: t1 + caudaSelecao(estado.projeto), fimCursor: t1 });
+                                        ate: t1 + caudaSelecao(estado.projeto, cams), fimCursor: t1 });
   if (!iniciou) return false;
   if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0, t1);
   return true;
