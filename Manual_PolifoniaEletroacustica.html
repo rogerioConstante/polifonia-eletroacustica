@@ -163,7 +163,7 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="tela">3. A tela</h2>
 
-<figure><img src="manual-img/tela-geral.png" alt="Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora e Espectro esculpido. Embaixo, as faixas de automação da Melodia."><figcaption>Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora e Espectro esculpido. Embaixo, as faixas de automação da Melodia.</figcaption></figure>
+<figure><img src="manual-img/tela-geral.png" alt="Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia."><figcaption>Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia.</figcaption></figure>
 
 <div class="tela">
   <div class="painel"><b>Painel lateral</b>Projeto · Ferramentas · Camada selecionada · Camadas · Relações · Legenda · Atalhos</div>
@@ -255,7 +255,7 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="ritmo">6. Ritmo e duração <small style="color:#9a9a9a">(Nota)</small></h2>
 
-<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: ritmo, altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: ritmo, altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
+<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo, altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo, altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
 
 <table class="ao-lado">
   <tr><th>Controle</th><th>Significado</th></tr>
@@ -410,6 +410,7 @@
 </table>
 
 <h3>10.5 Automação Master</h3>
+<figure><img src="manual-img/automacao-master.png" alt="Automação Master ligada: as faixas, marcadas em vermelho, mostram as curvas da saída geral (volume com fade de entrada e saída, passa-baixa e retorno do reverb)."><figcaption>Automação Master ligada: as faixas, marcadas em vermelho, mostram as curvas da saída geral (volume com fade de entrada e saída, passa-baixa e retorno do reverb).</figcaption></figure>
 <p>O botão <strong>Automação Master</strong>, ao lado do medidor de nível, faz as faixas de baixo mostrarem as curvas da <strong>saída geral</strong> em vez das da camada selecionada. As faixas ficam marcadas em vermelho à esquerda. Tudo funciona como nas camadas (escolher o parâmetro, ⚙, duplo clique para digitar o valor), mas o intervalo é a duração total do projeto. Clique de novo no botão, ou selecione uma camada, para voltar.</p>
 <table>
   <tr><th>Parâmetro</th><th>Efeito</th></tr>
@@ -488,6 +489,7 @@
 
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="reproducao">13. Reprodução, mudo e solo</h2>
+<figure class="lateral"><img src="manual-img/camadas.png" alt="Lista Camadas: Massa está muda (M aceso, nome em cinza e itálico); o M do topo fica aceso porque há alguma camada muda."><figcaption>Lista Camadas: Massa está muda (M aceso, nome em cinza e itálico); o M do topo fica aceso porque há alguma camada muda.</figcaption></figure>
 <ul>
   <li><strong>Mudo (M):</strong> botão ao lado do nome, na lista Camadas. A camada não soa; continua visível, em cinza claro, e pode ser selecionada normalmente. O mudo vale mesmo que a camada esteja em solo.</li>
   <li><strong>Solo (S):</strong> botão ao lado do nome. Se alguma camada estiver em solo, só as camadas em solo soam no ▶; as outras aparecem em cinza na lista.</li>
@@ -496,7 +498,7 @@
   <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual à maior cauda de reverb dessas camadas (com o pré-delay) + 0,5 s, para o reverb terminar sem corte. O WAV exportado usa a mesma regra. Durante a cauda, o cursor fica parado no fim da seleção.</li>
   <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
   <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume, e a curva de volume do master (seção 10.5) por cima do volume master.</li>
-  <li><strong>Reverb da camada</strong> (painel, abaixo do volume): <em>Cauda do reverb</em> em segundos (vazio = o <em>Tempo de reverb</em> do projeto) e <em>Largura</em> estéreo do retorno (0% = mono, 100% = estéreo pleno). São fixos por camada. Camadas com a mesma cauda e a mesma largura compartilham um único reverb, o que poupa processamento; o quanto cada camada envia vem da faixa <em>Reverb (envio)</em>.</li>
+  <li><strong>Reverb da camada</strong> (painel, abaixo do volume): <em>Reverb: cauda</em> em segundos (vazio = o <em>Tempo de reverb</em> do projeto) e <em>Largura</em> estéreo do retorno (0% = mono, 100% = estéreo pleno). São fixos por camada. Camadas com a mesma cauda e a mesma largura compartilham um único reverb, o que poupa processamento; o quanto cada camada envia vem da faixa <em>Reverb (envio)</em>.</li>
 </ul>
 
 <!-- ══════════════════════════════════════════════ -->
@@ -520,7 +522,7 @@
   <li>a taxa de amostragem: 44,1 ou 48 kHz;</li>
   <li>o escopo: <em>toda a composição</em> ou <em>somente as camadas selecionadas</em>.</li>
 </ul>
-<p>A exportação é calculada mais rápido que o tempo real, com barra de progresso. O arquivo tem a duração total do projeto mais 2 s, para a cauda do reverb.</p>
+<p>A exportação é calculada mais rápido que o tempo real, com barra de progresso. O arquivo tem a duração total do projeto mais a cauda do reverb: a maior cauda entre as camadas exportadas, somada ao pré-delay e a 0,5 s.</p>
 
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="amostras">15. Amostras de áudio</h2>
