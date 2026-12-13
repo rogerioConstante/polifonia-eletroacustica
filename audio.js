@@ -1338,7 +1338,10 @@ export async function tocarSomenteSelecionada() {
   const t0 = Math.max(0, Math.min(...ts));
   const t1 = Math.min(estado.projeto.duracaoTotal, Math.max(...ts));
   if (t1 <= t0) return false;
-  const iniciou = await motor.play(t0, { somenteCamadaId: cams.map(c => c.id),
+  // A marca de início da régua vale se cair dentro do trecho da seleção.
+  const ti = estado.inicioPlay || 0;
+  const de = (ti > t0 && ti < t1) ? ti : t0;
+  const iniciou = await motor.play(de, { somenteCamadaId: cams.map(c => c.id),
                                         ate: t1 + caudaSelecao(estado.projeto, cams), fimCursor: t1 });
   if (!iniciou) return false;
   if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0, t1);

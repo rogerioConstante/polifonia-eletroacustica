@@ -15,7 +15,7 @@ import { resumoHarmonico } from './harmonia.js';
 import {
   initView, marcarRender, tamanhoCanvas, tParaX, xParaT,
   fParaY, yParaF, midiParaHz, hzParaMidi, estadoAutomacao,
-  automacaoHitTest, valorParaY, yParaValor, CALHA_PX,
+  automacaoHitTest, valorParaY, yParaValor, CALHA_PX, REGUA_PX,
 } from './view.js';
 import {
   baixarProjeto, abrirProjetoDialogo, novoProjeto,
@@ -163,6 +163,7 @@ function irParaInicio() {
   if (tocandoSelecao) { document.getElementById('btnPlayCamada').click(); return; }
   const tocando = motor.tocando;
   motor.parar();
+  estado.inicioPlay = 0;
   estado.scrollX = 0;
   if (tocando) document.getElementById('btnPlay').click();
   else {
@@ -170,6 +171,48 @@ function irParaInicio() {
     setStatus('cursor no início');
   }
   marcarRender();
+}
+
+/** Início do ▶ da composição: a marca da régua, se cair dentro da duração. */
+function inicioDoPlay() {
+  const t = estado.inicioPlay || 0;
+  return t < estado.projeto.duracaoTotal ? t : 0;
+}
+/** Clique (ou arrasto) na régua do tempo: move a marca de início do ▶.
+ *  Pausado, o ponto de retomada vai junto. */
+function moverInicioPlay(t) {
+  t = Math.max(0, Math.min(estado.projeto.duracaoTotal, t));
+  estado.inicioPlay = t;
+  const m = motor.modo;
+  const foraDaSelecao = m && m.somenteCamadaId && t >= m.fimCursor;
+  if (motor.pausado && !foraDaSelecao) {
+    motor.tPausa = t;
+    window.__tempoReproducao = t;
+  }
+  if (!motor.tocando) {
+    const el = document.getElementById('tempoAtual');
+    if (el) el.textContent = t.toFixed(2) + ' s';
+  }
+  marcarRender();
+}
+/** Ao soltar o mouse na régua: tocando, a reprodução salta para a marca. */
+async function aplicarInicioPlay() {
+  const t = estado.inicioPlay;
+  if (!motor.tocando) {
+    setStatus(`início do ▶ em ${t.toFixed(2)} s` + (motor.pausado ? ' (pausado)' : ''));
+    return;
+  }
+  seguirPausado = false;
+  const m = motor.modo;
+  try {
+    if (m && m.somenteCamadaId) {
+      if (t >= m.fimCursor) { setStatus('a marca está depois do fim da seleção'); return; }
+      await motor.play(t, { somenteCamadaId: m.somenteCamadaId, ate: m.ate, fimCursor: m.fimCursor });
+    } else {
+      await motor.play(t, {});
+    }
+    setStatus(`tocando a partir de ${t.toFixed(2)} s` + avisoRender());
+  } catch (e) { setStatus('erro de áudio: ' + e.message); }
 }
 
 // -------- Transporte --------
@@ -185,7 +228,7 @@ function ligarTransporte() {
       if (motor.tocando) { motor.pausar(); btnPlay.textContent = '▶'; setStatus('pausado'); }
       else {
         seguirPausado = false;
-        const ok = motor.pausado ? await motor.retomar() : await motor.play(0, {});
+        const ok = motor.pausado ? await motor.retomar() : await motor.play(inicioDoPlay(), {});
         if (ok) { btnPlay.textContent = '⏸'; setStatus('tocando' + avisoRender()); }
       }
     } catch (e) { setStatus('erro de áudio: ' + e.message); }
@@ -205,6 +248,9 @@ function ligarTransporte() {
   };
   btnStop.onclick = () => {
     motor.parar(); btnPlay.textContent = '▶'; setStatus('parado');
+    const ti = inicioDoPlay();
+    const elT = document.getElementById('tempoAtual');
+    if (elT && ti > 0) elT.textContent = ti.toFixed(2) + ' s';
     const fill = document.getElementById('medidorFill'); if (fill) fill.style.width = '0%';
     marcarRender();
   };
@@ -706,6 +752,7 @@ function onContextMenu(e) {
   if (estado.ferramenta !== 'select' || estado.selecao.length !== 1) return;
   const cam = camadaSelecionada(); if (!cam) return;
   const { x, y } = posMouse(e);
+  if (y < REGUA_PX) return;
   const idx = verticeNoPonto(cam, x, y);
   if (idx < 0) return;
   if (cam.vertices.length <= 3) { setStatus('um polígono precisa de ao menos 3 vértices'); return; }
@@ -731,6 +778,11 @@ function onMouseDown(e) {
   const { x, y } = posMouse(e);
   if (x < CALHA_PX) return;
   const t = xParaT(x), f = yParaF(y);
+  if (y < REGUA_PX) {
+    arrasto = { tipo: 'regua' };
+    moverInicioPlay(t);
+    return;
+  }
   if (estado.ferramenta === 'draw') {
     if (!estado.desenhando) estado.desenhando = { vertices: [] };
     estado.desenhando.vertices.push({ t, f: snapAltura(f) });
@@ -767,8 +819,16 @@ function onMouseDown(e) {
   atualizarPainel(); marcarRender();
 }
 function onMouseMove(e) {
-  if (!arrasto) return;
+  if (!arrasto) {
+    // Cursor de seta horizontal sobre a régua do tempo.
+    if (e.target === canvas) {
+      const { x, y } = posMouse(e);
+      canvas.style.cursor = (y < REGUA_PX && x >= CALHA_PX) ? 'col-resize' : '';
+    }
+    return;
+  }
   const { x, y } = posMouse(e);
+  if (arrasto.tipo === 'regua') { moverInicioPlay(xParaT(x)); return; }
   const cam = camadaPorId(arrasto.id); if (!cam) return;
   if (arrasto.tipo === 'vertice') {
     cam.vertices[arrasto.idx] = { t: Math.max(0, xParaT(x)), f: snapAltura(yParaF(y)) };
@@ -792,8 +852,15 @@ function onMouseMove(e) {
   }
   marcarRender();
 }
-function onMouseUp() { if (arrasto) { arrasto = null; atualizarPainel(); } }
+function onMouseUp() {
+  if (!arrasto) return;
+  const eraRegua = arrasto.tipo === 'regua';
+  arrasto = null;
+  if (eraRegua) { aplicarInicioPlay(); return; }
+  atualizarPainel();
+}
 function onDblClick(e) {
+  if (posMouse(e).y < REGUA_PX) return;
   if (estado.ferramenta === 'draw') { fecharPoligono(); return; }
   if (estado.selecao.length !== 1) return;
   const cam = camadaSelecionada();

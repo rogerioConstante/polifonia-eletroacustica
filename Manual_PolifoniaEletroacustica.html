@@ -495,6 +495,7 @@
   <li><strong>Solo (S):</strong> botão ao lado do nome. Se alguma camada estiver em solo, só as camadas em solo soam no ▶; as outras aparecem em cinza na lista.</li>
   <li><strong>M e S no topo da lista:</strong> agem em todas as camadas. Se alguma estiver muda (ou em solo), desligam o mudo (ou o solo) de todas; senão, ligam em todas. Ficam acesos enquanto houver alguma camada muda ou em solo.</li>
   <li>Clicar em M ou S não muda a seleção, e as duas ações podem ser desfeitas com <kbd>Ctrl+Z</kbd>.</li>
+  <li><strong>Início do ▶:</strong> clique (ou arraste) na <strong>régua do tempo</strong>, a faixa cinza com os segundos no alto do gráfico. Uma marca verde mostra onde o ▶ vai começar. Tocando, a reprodução salta para lá ao soltar o mouse; pausado, o ▶ retoma da marca; parado, o próximo ▶ começa nela. O ■ volta o cursor para a marca, e <kbd>Home</kbd> leva a marca de volta ao 0. No ▶ Seleção, a marca só vale se cair dentro do trecho das camadas selecionadas; fora dele, a seleção toca do começo. A marca não é salva no projeto.</li>
   <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual à maior cauda de reverb dessas camadas (com o pré-delay) + 0,5 s, para o reverb terminar sem corte. O WAV exportado usa a mesma regra. Durante a cauda, o cursor fica parado no fim da seleção.</li>
   <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
   <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume, e a curva de volume do master (seção 10.5) por cima do volume master.</li>
@@ -534,7 +535,8 @@
   <tr><th>Tecla</th><th>Ação</th></tr>
   <tr><td><kbd>V</kbd> / <kbd>P</kbd></td><td>Ferramenta Selecionar / Desenhar</td></tr>
   <tr><td><kbd>Espaço</kbd></td><td>Tocar / pausar</td></tr>
-  <tr><td><kbd>Home</kbd></td><td>Cursor no início do projeto: tocando, recomeça do início (numa seleção, do início da seleção); pausado ou parado, o próximo ▶ começa do início. A tela volta ao começo.</td></tr>
+  <tr><td><kbd>Home</kbd></td><td>Cursor e marca de início no 0: tocando, recomeça do início (numa seleção, do início da seleção); pausado ou parado, o próximo ▶ começa do início. A tela volta ao começo.</td></tr>
+  <tr><td>Clique na régua do tempo</td><td>Marca o início do ▶ (tocando, salta para lá)</td></tr>
   <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Fechar o polígono / cancelar o desenho; <kbd>Esc</kbd> também fecha o diálogo ⚙</td></tr>
   <tr><td><kbd>Del</kbd></td><td>Excluir a seleção (ou o ponto de automação selecionado)</td></tr>
   <tr><td><kbd>Ctrl+D</kbd></td><td>Duplicar</td></tr>

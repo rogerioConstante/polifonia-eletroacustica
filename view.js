@@ -11,6 +11,9 @@ import {
 } from './automacao.js';
 
 export const CALHA_PX = 52;
+/** Altura da régua do tempo, no alto do gráfico: clicar nela marca o início do ▶. */
+export const REGUA_PX = 13;
+let _rotulosTempo = [];   // segundos com rótulo na régua (calculados na grade)
 
 let canvas, ctx, dpr = 1;
 let W = 0, H = 0;
@@ -100,14 +103,8 @@ export function desenharGrade() {
   }
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.font = '11px system-ui';
-  ctx.textAlign = 'left';
-  for (let s = sIni; s <= sFim + 1e-9; s += passo) {
-    const x = tParaX(s);
-    if (x < CALHA_PX + 2 || x > W + 30) continue;
-    ctx.fillText(formatarSegundos(s), x + 3, 14);
-  }
+  _rotulosTempo = [];
+  for (let s = sIni; s <= sFim + 1e-9; s += passo) _rotulosTempo.push(s);
 
   const fTopo = yParaF(0), fBase = yParaF(H);
   const mTopo = Math.ceil(hzParaMidi(fTopo));
@@ -291,6 +288,37 @@ export function desenharEmProgresso() {
     ctx.beginPath(); ctx.arc(tParaX(p.t), fParaY(p.f), 4, 0, Math.PI * 2);
     ctx.fillStyle = '#000'; ctx.fill();
   }
+}
+
+/** Régua do tempo: faixa no alto, por cima das camadas, com os rótulos
+ *  de segundos e a marca verde do início do ▶. */
+function desenharRegua() {
+  ctx.fillStyle = 'rgba(236,236,236,0.92)';
+  ctx.fillRect(CALHA_PX, 0, W - CALHA_PX, REGUA_PX);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(CALHA_PX, REGUA_PX - 1, W - CALHA_PX, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.font = '9px system-ui';
+  ctx.textAlign = 'left';
+  for (const s of _rotulosTempo) {
+    const x = tParaX(s);
+    if (x < CALHA_PX + 2 || x > W + 30) continue;
+    ctx.fillRect(Math.round(x), REGUA_PX - 4, 1, 3);
+    ctx.fillText(formatarSegundos(s), x + 3, 9);
+  }
+  const ti = estado.inicioPlay || 0;
+  const xi = tParaX(ti);
+  if (xi < CALHA_PX - 6 || xi > W + 6) return;
+  if (ti > 0) {
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(30,150,60,0.75)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(xi) + 0.5, REGUA_PX); ctx.lineTo(Math.round(xi) + 0.5, H); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.moveTo(xi - 5, 0); ctx.lineTo(xi + 5, 0); ctx.lineTo(xi, REGUA_PX - 2); ctx.closePath();
+  ctx.fillStyle = '#1e963c'; ctx.fill();
 }
 
 export function desenharCursor(tempo) {
@@ -563,6 +591,7 @@ function desenharTudo() {
   desenharCamadas();
   desenharRelacoes();
   desenharEmProgresso();
+  desenharRegua();
   desenharCursor(window.__tempoReproducao);
   ctx.restore();
   desenharAutomacoes();

@@ -297,7 +297,8 @@ export const estado = {
   fMin: 55,
   oitavasVisiveis: 4,
   snapAltura: false,
-  modoMaster: false,   // faixas de automação mostram o master
+  modoMaster: false,
+  inicioPlay: 0,       // ponto de início do ▶ (clique na régua do tempo)   // faixas de automação mostram o master
   _undo: [],
   _redo: [],
 };
