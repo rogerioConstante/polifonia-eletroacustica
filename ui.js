@@ -22,14 +22,17 @@ import {
   restaurarAutosave, iniciarAutosave, salvarAutosave,
 } from './persist.js';
 import {
-  motor, tocarSomenteSelecionada, valoresAtingidos, recalcularAtingidos,
+  motor, tocarSomenteSelecionada, valoresAtingidos, recalcularAtingidos, gerarEventosCamada,
 } from './audio.js';
 import { exportarWAV } from './export.js';
 import { parseSerie, resumoSerie } from './serie.js';
 import { listarArquivos, urlArquivo } from './arquivos.js';
 import { portadoraEsculpido } from './continuo.js';
 import {
-  MAX_FAIXAS, FAIXAS_PADRAO, FAIXAS_MASTER, PARAMETROS, GERAIS, parametrosDisponiveis, aplicavel,
+  DISTRIBUICOES, CAMPOS_DISTRIBUICAO, DIST_TEMPO_REAL, infoDistribuicao, normalizarDistribuicao,
+} from './ritmo.js';
+import {
+  MAX_FAIXAS, FAIXAS_PADRAO, FAIXAS_MASTER, PARAMETROS, GERAIS, RITMO, parametrosDisponiveis, aplicavel,
   nomeParametro, curtoParametro, corParametro, escalaDe, desnormalizar, normalizar,
   limitesParametro, temCurva, temPontos, curvaDesligada, imaRazao, formatarParametro,
   textoEditavelParametro, unidadeParametro, lerParametro,
@@ -280,9 +283,11 @@ export function renderizarFaixas(forcar = false) {
     .map(id => curvaDesligada(cam, id) ? id + ':off' : id) : [];
   cont.classList.toggle('modoMaster', !!(cam && cam.ehMaster));
   const assin = JSON.stringify([cam && cam.id, faixas, t.tipo, t.material, t.referencia,
-                                cam && cam.tipoObjeto, comCurva]);
+                                cam && cam.tipoObjeto, comCurva,
+                                cam && cam.distribuicao && cam.distribuicao.modo]);
   if (!forcar && assin === assinaturaFaixas) return;
   assinaturaFaixas = assin;
+  atualizarResumoRitmo();
   fecharDlgFaixa();
   cont.innerHTML = '';
   const disp = cam ? parametrosDisponiveis(cam) : GERAIS;
@@ -311,7 +316,13 @@ export function renderizarFaixas(forcar = false) {
     const gG = document.createElement('optgroup'); gG.label = 'Gerais';
     for (const pid of GERAIS) if (!cam || aplicavel(pid, cam)) opcao(gG, pid);
     sel.appendChild(gG);
-    const deTimbre = disp.filter(pid => !GERAIS.includes(pid));
+    const deRitmo = disp.filter(pid => RITMO.includes(pid));
+    if (deRitmo.length) {
+      const gR = document.createElement('optgroup'); gR.label = 'Ritmo';
+      for (const pid of deRitmo) opcao(gR, pid);
+      sel.appendChild(gR);
+    }
+    const deTimbre = disp.filter(pid => !GERAIS.includes(pid) && !RITMO.includes(pid));
     if (deTimbre.length) {
       const gT = document.createElement('optgroup'); gT.label = 'Timbre';
       for (const pid of deTimbre) opcao(gT, pid);
@@ -374,7 +385,8 @@ export function renderizarFaixas(forcar = false) {
     const livres = parametrosDisponiveis(c).filter(pid => !atuais.includes(pid));
     if (!livres.length) { setStatus('todos os parâmetros já estão em faixas'); return; }
     // Prefere um parâmetro do timbre, se houver.
-    const novo = livres.find(pid => !GERAIS.includes(pid)) || livres[0];
+    const novo = livres.find(pid => PARAMETROS[pid].timbre)
+      || livres.find(pid => !GERAIS.includes(pid)) || livres[0];
     pushUndo();
     c.faixas = [...atuais, novo];
     renderizarFaixas(); marcarRender();
@@ -1155,6 +1167,28 @@ function ligarPainelCamada() {
     atualizarResumoRitmo();
   });
 
+  // Distribuição dos ataques: seletor com separadores por família; a
+  // explicação de cada opção aparece no mouseover e abaixo do seletor.
+  const selDist = document.getElementById('cDist');
+  for (const fam of DISTRIBUICOES) {
+    const g = document.createElement('optgroup');
+    g.label = fam.familia;
+    for (const it of fam.itens) {
+      const o = document.createElement('option');
+      o.value = it.id; o.textContent = it.nome; o.title = it.dica;
+      g.appendChild(o);
+    }
+    selDist.appendChild(g);
+  }
+  selDist.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
+  selDist.addEventListener('pointerdown', () => { if (camadaSelecionada()) pushUndo(); });
+  selDist.addEventListener('change', () => {
+    const cam = camadaSelecionada(); if (!cam) return;
+    cam.distribuicao = normalizarDistribuicao({ ...cam.distribuicao, modo: selDist.value });
+    montarCamposDistribuicao(cam);
+    atualizarResumoRitmo(); renderizarFaixas(); marcarRender();
+  });
+
   // Multiplicador e Aleatoriedade da duração
   const cMult = document.getElementById('cMultDur');
   const cAleat = document.getElementById('cAleatDur');
@@ -1801,6 +1835,7 @@ export function atualizarPainel() {
     document.getElementById('cBpm').value = cam.andamento;
     document.getElementById('cDens').value = cam.densidadeRitmica;
     document.getElementById('cPadraoRitmico').value = cam.padraoRitmico.join(',');
+    montarCamposDistribuicao(cam);
     document.getElementById('cSemente').value = cam.semente;
 
     // Multiplicador / aleatoriedade
@@ -1913,6 +1948,49 @@ function atualizarAvisoQuant(cam) {
   el.style.display = txt ? 'block' : 'none';
 }
 
+/** Campos do modo de distribuição da camada (painel, bloco Ritmo). */
+function montarCamposDistribuicao(cam) {
+  const d = cam.distribuicao = normalizarDistribuicao(cam.distribuicao);
+  const info = infoDistribuicao(d.modo);
+  const sel = document.getElementById('cDist');
+  sel.value = d.modo;
+  sel.title = info.dica;
+  document.getElementById('cDistDica').textContent = info.dica;
+  document.getElementById('blocoPadraoManual').style.display =
+    (d.modo === 'manual' || d.modo === 'jitter') ? '' : 'none';
+  const cont = document.getElementById('cDistParams');
+  cont.innerHTML = '';
+  const campos = CAMPOS_DISTRIBUICAO[d.modo] || [];
+  cont.style.display = campos.length ? '' : 'none';
+  for (const c of campos) {
+    const lab = document.createElement('label');
+    lab.textContent = c.rotulo + ' ';
+    if (c.dica) lab.title = c.dica;
+    let el;
+    if (c.tipo === 'select') {
+      el = document.createElement('select');
+      for (const [v, txt] of c.opcoes) {
+        const o = document.createElement('option'); o.value = v; o.textContent = txt; el.appendChild(o);
+      }
+    } else {
+      el = document.createElement('input');
+      el.type = 'number'; el.min = c.min; el.max = c.max; el.step = c.passo;
+    }
+    el.value = d[c.chave];
+    el.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
+    el.addEventListener('pointerdown', () => { if (camadaSelecionada()) pushUndo(); });
+    el.addEventListener('change', () => {
+      const cm = camadaSelecionada(); if (!cm) return;
+      const v = c.tipo === 'select' ? el.value : +el.value;
+      cm.distribuicao = normalizarDistribuicao({ ...cm.distribuicao, [c.chave]: v });
+      el.value = cm.distribuicao[c.chave];
+      atualizarResumoRitmo(); marcarRender();
+    });
+    lab.appendChild(el);
+    cont.appendChild(lab);
+  }
+}
+
 function atualizarResumoRitmo() {
   const el = document.getElementById('cRitmoResumo'); if (!el) return;
   const cam = camadaSelecionada();
@@ -1924,11 +2002,29 @@ function atualizarResumoRitmo() {
   const nPad = (cam.padraoRitmico && cam.padraoRitmico.length) || 0;
   const ciclo = nPad * passo;
   const md = cam.multiplicadorDuracao ?? 1;
-  el.textContent =
-    `passo efetivo: ${passo.toFixed(3)} s · ` +
-    `${eventosPorSeg.toFixed(2)} eventos/s · ` +
-    `padrão de ${nPad} passos = ciclo de ${ciclo.toFixed(2)} s · ` +
-    `duração nominal ${(passo * md).toFixed(3)} s`;
+  const modo = (cam.distribuicao && cam.distribuicao.modo) || 'manual';
+  if (modo === 'manual') {
+    el.textContent =
+      `passo efetivo: ${passo.toFixed(3)} s · ` +
+      `${eventosPorSeg.toFixed(2)} eventos/s · ` +
+      `padrão de ${nPad} passos = ciclo de ${ciclo.toFixed(2)} s · ` +
+      `duração nominal ${(passo * md).toFixed(3)} s`;
+  } else {
+    let n = 0;
+    try { n = gerarEventosCamada({ ...cam, mudo: false }, estado.projeto.duracaoTotal).length; } catch (_) {}
+    el.textContent = `${infoDistribuicao(modo).nome}: ${n} ataque${n === 1 ? '' : 's'} no objeto · ` +
+      (DIST_TEMPO_REAL.includes(modo)
+        ? 'pulso, andamento e densidade não valem neste modo · '
+        : `passo efetivo: ${passo.toFixed(3)} s · `) +
+      (['euclidiano', 'fibonacciPalavra', 'probabilistico', 'jitter'].includes(modo)
+        ? `duração nominal ${(passo * md).toFixed(3)} s`
+        : `duração = intervalo até o próximo ataque × ${md.toFixed(1)}`);
+  }
+  const comCurva = RITMO.filter(id => temCurva(cam, id)).map(id => nomeParametro(id, cam).toLowerCase());
+  if (comCurva.length) {
+    el.textContent += ` · com curva: ${comCurva.join(', ')}. ` +
+      'Os campos do painel não valem para o que tem curva.';
+  }
 }
 
 function atualizarLista() {

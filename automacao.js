@@ -15,6 +15,8 @@
 // Módulo puro: sem DOM. Também é usado pelo Worker.
 // ============================================================
 
+import { DIST_TEMPO_REAL } from './ritmo.js';
+
 export const MAX_FAIXAS = 6;
 export const FAIXAS_PADRAO = ['dinamica', 'panorama', 'reverb'];
 
@@ -27,6 +29,9 @@ function freqConfigurada(auto, manual, padrao) {
   return (auto === false && manual > 0) ? manual : padrao;
 }
 const tb = (cam) => (cam && cam.timbre) || {};
+const modoDist = (cam) => (cam && cam.distribuicao && cam.distribuicao.modo) || 'manual';
+/** Andamento e densidade não valem nas distribuições em tempo real. */
+const comPasso = (cam) => !DIST_TEMPO_REAL.includes(modoDist(cam));
 
 /** Catálogo. timbre/objetos/material restringem onde o parâmetro existe;
  *  chave é o campo do timbre; min/max = escala padrão da faixa;
@@ -75,6 +80,24 @@ export const PARAMETROS = {
   reverbAmortec:  { nome: 'Reverb: amortecimento', curto: 'Amortec.', min: 200, max: 20000,
                limites: [20, 20000], escala: 'log', fmt: 'hz', cor: '#6c3483',
                escopo: 'master', padrao: () => 20000 },
+
+  // ---- Ritmo (só Nota): passo e duração de cada ataque ----
+  'ritmo.andamento': { ritmo: true, objetos: ['nota'], dist: comPasso, nome: 'Andamento', curto: 'BPM',
+    min: 30, max: 240, limites: [20, 600], escala: 'log', fmt: 'bpm', cor: '#2c7fb8',
+    padrao: c => (c && c.pulso > 0) ? 60 / c.pulso : ((c && c.andamento > 0) ? c.andamento : 120) },
+  'ritmo.densidade': { ritmo: true, objetos: ['nota'], dist: comPasso, nome: 'Densidade (ev/pulso)', curto: 'Dens.',
+    min: 0.25, max: 8, limites: [0.1, 32], escala: 'log', fmt: 'num', cor: '#41b6c4',
+    padrao: c => Math.max(0.1, (c && c.densidadeRitmica) || 1) },
+  'ritmo.multDuracao': { ritmo: true, objetos: ['nota'], nome: 'Multiplicador da duração',
+    curto: 'Mult. dur.', min: 0.1, max: 10, limites: [0.1, 10], escala: 'log', fmt: 'num',
+    cor: '#7fcdbb', padrao: c => (c && c.multiplicadorDuracao) ?? 1 },
+  'ritmo.aleatDuracao': { ritmo: true, objetos: ['nota'], nome: 'Aleatoriedade da duração',
+    curto: 'Aleat. dur.', min: 0, max: 100, limites: [0, 100], escala: 'lin', fmt: 'pct',
+    cor: '#1d91c0', padrao: c => (c && c.aleatoriedadeDuracao) ?? 0 },
+  'ritmo.probabilidade': { ritmo: true, objetos: ['nota'], dist: c => modoDist(c) === 'probabilistico',
+    nome: 'Probabilidade de ataque', curto: 'Prob.', min: 0, max: 100, limites: [0, 100],
+    escala: 'lin', fmt: 'pct', cor: '#225ea8',
+    padrao: c => (c && c.distribuicao && Number.isFinite(+c.distribuicao.prob)) ? +c.distribuicao.prob : 50 },
 
   // ---- FM ----
   'fm.razao':  { timbre: 'fm', chave: 'razao', nome: 'Razão (FM)', curto: 'Razão',
@@ -164,6 +187,9 @@ export const FAIXAS_MASTER = ['dinamica', 'passaBaixa', 'reverbRetorno'];
 
 const valorDe = (x, cam) => (typeof x === 'function' ? x(cam) : x);
 
+/** Parâmetros do grupo Ritmo (andamento, densidade, duração). */
+export const RITMO = Object.keys(PARAMETROS).filter(id => PARAMETROS[id].ritmo);
+
 export function ehParametro(id) { return Object.prototype.hasOwnProperty.call(PARAMETROS, id); }
 
 /** O parâmetro existe para o timbre e o tipo de objeto atuais da camada? */
@@ -172,7 +198,8 @@ export function aplicavel(id, cam) {
   if (!d) return false;
   if (cam && cam.ehMaster) return d.escopo === 'ambos' || d.escopo === 'master';
   if (d.escopo === 'master') return false;
-  if (!d.timbre) return true;
+  if (d.dist && !d.dist(cam)) return false;
+  if (!d.timbre) return !d.objetos || !!(cam && d.objetos.includes(cam.tipoObjeto));
   const t = tb(cam);
   if (t.tipo !== d.timbre) return false;
   if (d.objetos && !d.objetos.includes(cam.tipoObjeto)) return false;
@@ -332,7 +359,7 @@ export function textoEditavelParametro(id, v) {
 /** Unidade mostrada ao lado do campo de edição. */
 export function unidadeParametro(id) {
   const fmt = PARAMETROS[id] ? PARAMETROS[id].fmt : 'num';
-  return { pct1: '%', pct: '%', pan: 'L− / R+', hz: 'Hz', ms: 'ms', db: 'dB' }[fmt] || '';
+  return { pct1: '%', pct: '%', pan: 'L− / R+', hz: 'Hz', ms: 'ms', db: 'dB', bpm: 'BPM' }[fmt] || '';
 }
 /** Inverso de textoEditavelParametro. Aceita vírgula decimal, unidade
  *  digitada (%, Hz, kHz, k, ms) e, no panorama, L30 / R30 / centro.
@@ -359,6 +386,8 @@ export function lerParametro(id, texto) {
     if (s.endsWith('ms')) s = s.slice(0, -2);
   } else if (fmt === 'db') {
     if (s.endsWith('db')) s = s.slice(0, -2);
+  } else if (fmt === 'bpm') {
+    if (s.endsWith('bpm')) s = s.slice(0, -3);
   } else if (fmt === 'pct' || fmt === 'pct1') {
     if (s.endsWith('%')) s = s.slice(0, -1);
     if (fmt === 'pct1') mult = 0.01;
@@ -382,6 +411,7 @@ export function formatarParametro(id, v) {
     case 'ms':   return `${v.toFixed(1)} ms`;
     case 'db':   return `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`;
     case 'num1': return v.toFixed(1);
+    case 'bpm':  return `${v.toFixed(v < 100 ? 1 : 0)} BPM`;
     default:     return v >= 100 ? v.toFixed(0) : v.toFixed(2);
   }
 }

@@ -7,6 +7,7 @@
 import {
   FAIXAS_PADRAO, FAIXAS_MASTER, MAX_FAIXAS, ehParametro, valorParametro, aplicavel,
 } from './automacao.js';
+import { distribuicaoPadrao, normalizarDistribuicao } from './ritmo.js';
 
 export function uid() {
   return Math.random().toString(36).slice(2, 9);
@@ -150,6 +151,8 @@ export function criarCamada(vertices = []) {
     // Massa sonora (Senoidal, Aditiva, FM): idem; 5 ms = borda nítida.
     suavidadeBordaMassaMs: 5,
     padraoRitmico: [1, 0, 1, 1],
+    // Distribuição dos ataques (ritmo.js): padrão manual ou gerado.
+    distribuicao: distribuicaoPadrao(),
     semente: Math.floor(Math.random() * 100000),
     quantizacaoAltura: { modo: 'livre' },  // 'livre' | 'semitons' | 'conjunto' | 'serie'
     serieAlturas: serieAlturasPadrao(),
@@ -367,6 +370,7 @@ function migrarCamada(c) {
                    'reverbCauda', 'reverbLargura']) {
     if (c[k] !== undefined) base[k] = c[k];
   }
+  base.distribuicao = normalizarDistribuicao(c.distribuicao);
 
   // tipoObjeto: migra legado 'granular'/'ruido' (que eram tipos de
   // objeto) para tipo de objeto + tipo de síntese.

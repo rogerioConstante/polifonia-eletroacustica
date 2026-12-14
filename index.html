@@ -118,9 +118,16 @@
           <label>Andamento (BPM) <input type="number" id="cBpm" min="20" max="600" value="120"></label>
         </div>
         <label>Densidade (ev/pulso) <input type="number" id="cDens" step="0.1" min="0.1" value="1"></label>
-        <label>Padrão rítmico</label>
-        <input type="text" id="cPadraoRitmico" class="campoLargo" placeholder="1,0,1,1">
-        <div class="dica">Sequência de 1 (ataque) e 0 (pausa), cíclica.</div>
+        <label title="Como os ataques se distribuem no tempo. Passe o mouse sobre as opções para ver a explicação de cada uma.">Distribuição
+          <select id="cDist"></select>
+        </label>
+        <div id="cDistDica" class="dica"></div>
+        <div id="cDistParams" class="dupla"></div>
+        <div id="blocoPadraoManual">
+          <label>Padrão rítmico</label>
+          <input type="text" id="cPadraoRitmico" class="campoLargo" placeholder="1,0,1,1">
+          <div class="dica">Sequência de 1 (ataque) e 0 (pausa), cíclica.</div>
+        </div>
         <div id="cRitmoResumo" class="resumo"></div>
 
         <hr>

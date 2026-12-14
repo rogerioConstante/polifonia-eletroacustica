@@ -29,8 +29,9 @@
 // ============================================================
 
 import { estado, camadaPorId, valorAutomacao } from './model.js';
-import { autoTimbre, funcaoTimbre, temCurva } from './automacao.js';
+import { autoTimbre, funcaoTimbre, temCurva, valorParametro, limitesParametro } from './automacao.js';
 import { aplicarRelacoes } from './relations.js';
+import { gerarAtaques, normalizarDistribuicao } from './ritmo.js';
 import { parseSerie } from './serie.js';
 import { versaoArquivo, decodificarArquivo } from './arquivos.js';
 
@@ -395,15 +396,33 @@ export function gerarEventosCamada(cam, duracaoTotal) {
   }
 
   // ---- Nota: ataques pulsados ----
-  const nSlots = Math.max(1, Math.floor((t1 - t0) / passo));
-  let idxPadrao = 0;
+  // Com curvas do grupo Ritmo, o passo de cada ataque vem do andamento e
+  // da densidade naquele instante (o próximo ataque cai um passo depois),
+  // e a duração usa o multiplicador e a aleatoriedade do instante do ataque.
+  const curvaRitmo = id => temCurva(cam, id);
+  const valorRitmo = (id, t, fixo) => {
+    if (!curvaRitmo(id)) return fixo;
+    const [lo, hi] = limitesParametro(id, cam);
+    return Math.min(hi, Math.max(lo, valorParametro(cam, id, t)));
+  };
+  // A distribuição (ritmo.js) escolhe os instantes dos ataques: padrão
+  // manual na grade, outros padrões, progressões ou distribuições.
+  const dist = normalizarDistribuicao(cam.distribuicao);
+  const variavel = curvaRitmo('ritmo.andamento') || curvaRitmo('ritmo.densidade');
+  const ataques = gerarAtaques(dist, t0, t1, {
+    passoFixo: passo,
+    variavel,
+    passoEm: (t) => (60 / valorRitmo('ritmo.andamento', t, 60 / pulsoSeg))
+                    / valorRitmo('ritmo.densidade', t, dens),
+    padrao,
+    rand: prng((cam.semente ^ 0x2545F491) >>> 0),
+    probEm: (t) => valorRitmo('ritmo.probabilidade', t, dist.prob),
+    larguraEm: (t) => intervalosVerticaisEm(cam.vertices, t)
+      .reduce((s, [a, b]) => s + (a > 0 && b > a ? Math.log2(b / a) : 0), 0),
+  });
 
-  for (let i = 0; i < nSlots; i++) {
-    const ativo = padrao[idxPadrao % padrao.length] === 1;
-    idxPadrao++;
-    if (!ativo) continue;
-
-    const t = t0 + i * passo;
+  for (const slot of ataques) {
+    const t = slot.t;
     const ints = intervalosVerticaisEm(cam.vertices, t);
     if (!ints.length) continue;
     const centroFaixa = (ints[0][0] + ints[ints.length - 1][1]) / 2;
@@ -431,10 +450,12 @@ export function gerarEventosCamada(cam, duracaoTotal) {
     idxAtaque++;
 
     // Duração: passo * multiplicador, com aleatoriedade simétrica.
-    const durBase = passo * multDur;
+    const multT = valorRitmo('ritmo.multDuracao', t, multDur);
+    const kT = valorRitmo('ritmo.aleatDuracao', t, aleatDur) / 100;
+    const durBase = slot.passo * multT;
     let dur = durBase;
-    if (kDur > 0) {
-      const fator = 1 + kDur * (rDur() * 2 - 1);
+    if (kT > 0) {
+      const fator = 1 + kT * (rDur() * 2 - 1);
       dur = durBase * fator;
     }
     if (t + dur > tMax) dur = Math.max(0.01, tMax - t);

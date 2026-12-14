@@ -255,17 +255,45 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="ritmo">6. Ritmo e duração <small style="color:#9a9a9a">(Nota)</small></h2>
 
-<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo, altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo, altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
+<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
 
 <table class="ao-lado">
   <tr><th>Controle</th><th>Significado</th></tr>
   <tr><td><strong>Pulso (s)</strong> / <strong>Andamento (BPM)</strong></td><td>Dois modos de dar o mesmo valor: mudar um atualiza o outro (pulso = 60 / BPM).</td></tr>
   <tr><td><strong>Densidade (ev/pulso)</strong></td><td>Divide o pulso: o passo rítmico é pulso ÷ densidade. Densidade 2 = dois ataques por pulso.</td></tr>
-  <tr><td><strong>Padrão rítmico</strong></td><td>Sequência cíclica de <code>1</code> (ataque) e <code>0</code> (pausa), aplicada passo a passo. Ex.: <code>1,0,1,1</code>.</td></tr>
+  <tr><td><strong>Distribuição</strong></td><td>Como os ataques se distribuem no tempo: padrão manual (o habitual) ou um dos padrões e progressões da seção 6.1.</td></tr>
+  <tr><td><strong>Padrão rítmico</strong></td><td>Sequência cíclica de <code>1</code> (ataque) e <code>0</code> (pausa), aplicada passo a passo. Ex.: <code>1,0,1,1</code>. Aparece nas distribuições <em>Padrão manual</em> e <em>Grade com desvio gaussiano</em>.</td></tr>
   <tr><td><strong>Multiplicador de duração</strong></td><td>Duração de cada evento = passo × multiplicador. Acima de 1, as notas se sobrepõem.</td></tr>
   <tr><td><strong>Aleatoriedade da duração (%)</strong></td><td>0% = duração fixa; 100% = variação simétrica de 0 a 2× o valor nominal.</td></tr>
 </table>
-<p>Abaixo do padrão, um resumo mostra o passo e a duração nominal resultantes. Notas que ultrapassariam o fim do polígono são encurtadas.</p>
+<p>Abaixo do padrão, um resumo mostra o passo e a duração nominal resultantes (nas outras distribuições, também o número de ataques no objeto). Notas que ultrapassariam o fim do polígono são encurtadas.</p>
+
+<h3>6.1 Distribuição dos ataques</h3>
+<p>O seletor <strong>Distribuição</strong> separa as opções em três famílias. Passe o mouse sobre uma opção para ler a explicação; a explicação da opção escolhida também aparece abaixo do seletor. Os campos de cada opção aparecem logo depois. As opções com acaso usam a <strong>semente</strong> da camada: o resultado se repete enquanto a semente não mudar.</p>
+<table>
+  <tr><th>Família</th><th>Opção</th><th>Campos</th><th>Efeito musical</th></tr>
+  <tr><td rowspan="5"><strong>Padrões na grade</strong><br><small>o pulso continua; escolhem quais passos soam</small></td>
+      <td>Padrão manual</td><td>padrão rítmico</td><td>O padrão digitado, em ciclo.</td></tr>
+  <tr><td>Euclidiano</td><td>ataques k, passos n, rotação</td><td>k ataques em n passos da forma mais regular possível: 3 em 8 = tresillo, 5 em 8 = cinquillo. Camadas com k/n diferentes formam polirritmos que voltam a se alinhar.</td></tr>
+  <tr><td>Quase periódico (Fibonacci)</td><td>rotação</td><td>Sequência de ataques e pausas gerada pela regra 1→10, 0→1 (em matemática, <em>palavra de Fibonacci</em>): ordenada, mas nunca se repete.</td></tr>
+  <tr><td>Probabilístico</td><td>probabilidade (%)</td><td>Cada passo soa com essa probabilidade: a grade fica rarefeita de modo irregular. A probabilidade pode ter curva de automação.</td></tr>
+  <tr><td>Grade com desvio gaussiano</td><td>desvio (% do passo) e padrão rítmico</td><td>O padrão manual com cada ataque um pouco deslocado: humanização, rubato, imprecisão de ensemble.</td></tr>
+  <tr><td rowspan="4"><strong>Progressões de intervalos</strong><br><small>um único gesto ao longo do objeto</small></td>
+      <td>Aritmética</td><td>intervalo inicial e final (passos)</td><td>Intervalos mudam em quantidades iguais: aceleração que se torna brusca no fim.</td></tr>
+  <tr><td>Geométrica</td><td>intervalo inicial e final (passos)</td><td>Intervalos mudam numa razão constante: <em>accelerando</em> de “bola quicando” ou <em>ritardando</em> que se dissolve; a mudança é percebida como uniforme.</td></tr>
+  <tr><td>Fibonacci</td><td>termos, ordem (crescente, decrescente, espelho)</td><td>Intervalos proporcionais a 1, 1, 2, 3, 5, 8…: expansão (ou contração) orgânica em proporção áurea.</td></tr>
+  <tr><td>Poisson</td><td>—</td><td>Intervalos aleatórios com média de um passo: chuva, granizo, sem pulso. A densidade controla a taxa.</td></tr>
+  <tr><td rowspan="3"><strong>Distribuições no objeto</strong><br><small>N notas em tempo real</small></td>
+      <td>Gaussiana (nuvem)</td><td>notas, centro (%), espalhamento σ (%)</td><td>Notas sorteadas em torno de um centro: a densidade cresce e se desfaz num só gesto.</td></tr>
+  <tr><td>Potência</td><td>notas, expoente k</td><td>t = início + duração × (n/N)^k. k &gt; 1 concentra as notas no começo; k &lt; 1, no fim; k = 1, por igual.</td></tr>
+  <tr><td>Proporcional ao polígono</td><td>notas</td><td>Mais notas onde o polígono é mais alto (em oitavas), menos onde afunila: a forma desenhada vira a forma rítmica.</td></tr>
+</table>
+<ul>
+  <li><strong>Progressões:</strong> o gesto ocupa o objeto inteiro. Os intervalos inicial e final dão o caráter; o programa escolhe quantas notas cabem e ajusta tudo para terminar no fim do polígono. Os intervalos são medidos em <em>passos</em> (pulso ÷ densidade), por isso as curvas de andamento e densidade deformam o gesto.</li>
+  <li><strong>Distribuições no objeto:</strong> usam tempo real; pulso, andamento e densidade não valem (as faixas de andamento e densidade ficam inativas).</li>
+  <li><strong>Duração:</strong> nos padrões na grade, é o passo × multiplicador, como antes. Nas progressões e distribuições, é o intervalo até o próximo ataque × multiplicador: notas próximas ficam curtas, notas espaçadas ficam longas.</li>
+  <li>As relações entre camadas funcionam com todas as distribuições, porque agem sobre os ataques gerados.</li>
+</ul>
 
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="altura" class="flui">7. Altura</h2>
@@ -380,6 +408,8 @@
   <tr><td><strong>EQ bell</strong></td><td>Frequência · Q · Ganho (dB)</td><td>Todas as camadas e o master.</td></tr>
   <tr><td><strong>Reverb</strong></td><td>Pré-delay (ms) · Brilho do envio (Hz)</td><td>Todas as camadas.</td></tr>
   <tr><td></td><td>Retorno · Amortecimento (Hz)</td><td>Só no master (seção 10.5).</td></tr>
+  <tr><td><strong>Ritmo</strong></td><td>Andamento (BPM) · Densidade (ev/pulso) · Multiplicador da duração · Aleatoriedade da duração</td><td>Camadas Nota. Andamento e densidade ficam inativos nas distribuições no objeto (seção 6.1).</td></tr>
+  <tr><td></td><td>Probabilidade de ataque</td><td>Nota com a distribuição <em>Probabilístico</em>.</td></tr>
   <tr><td><strong>FM</strong></td><td>Razão · Índice</td><td>Timbre FM.</td></tr>
   <tr><td></td><td>Portadora / Centro do espectro</td><td>FM no Espectro esculpido.</td></tr>
   <tr><td><strong>Aditiva</strong></td><td>Nº de harmônicos · Inclinação</td><td>Timbre Aditiva.</td></tr>
@@ -397,6 +427,8 @@
   <li><strong>Pré-delay:</strong> atraso entre o som e o início do seu reverb, de 0 a 500 ms. Variar o pré-delay durante o som causa um leve deslize de altura no reverb, como num delay analógico.</li>
   <li><strong>Brilho do envio:</strong> passa-baixa no que a camada envia ao reverb: valores baixos dão reverberação mais escura só para aquela camada.</li>
 </ul>
+<p><strong>Ritmo (Nota).</strong> Com curva de andamento ou de densidade, cada ataque vem um passo depois do anterior, e o passo é calculado com os valores da curva no instante do ataque: passo = (60 / andamento) / densidade. Uma rampa de andamento produz assim um <em>accelerando</em> ou <em>ritardando</em> contínuo; um salto na curva muda o andamento a partir do ataque seguinte. O padrão rítmico continua a ser percorrido passo a passo. O andamento substitui o par pulso/andamento do painel (pulso = 60 / andamento).</p>
+<p>O multiplicador e a aleatoriedade da duração são lidos no instante de cada ataque: a duração da nota é o passo daquele ataque × multiplicador, com a variação aleatória por cima. O resumo abaixo do padrão rítmico, no painel, avisa quais parâmetros de ritmo estão com curva; os campos do painel não valem para esses parâmetros.</p>
 
 <h3>10.4 O diálogo ⚙</h3>
 <figure class="lateral"><img src="manual-img/dialogo-faixa.png" alt="Diálogo ⚙ da faixa do índice da FM, com a curva desligada."><figcaption>Diálogo ⚙ da faixa do índice da FM, com a curva desligada.</figcaption></figure>
