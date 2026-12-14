@@ -19,9 +19,17 @@ export async function renderizarOffline(projeto, opcoes = {}, progresso = null) 
   const ids = opcoes.somenteCamadaId ? new Set([].concat(opcoes.somenteCamadaId)) : null;
   const cams = projeto.camadas.filter(c => !ids || ids.has(c.id));
   const duracaoExtra = opcoes.duracaoExtra != null ? opcoes.duracaoExtra : caudaSelecao(projeto, cams);
-  const dur = Math.max(0.5, projeto.duracaoTotal + duracaoExtra);
 
   const { eventos } = calcularEventos(projeto, opcoes.somenteCamadaId || null);
+
+  // Camadas selecionadas: só o trecho delas (do início da primeira ao fim
+  // da última, mais a cauda). O silêncio entre camadas separadas fica.
+  let tIni = 0, tFim = projeto.duracaoTotal;
+  if (ids) {
+    const trecho = trechoCamadas(projeto, cams, eventos);
+    if (trecho) [tIni, tFim] = trecho;
+  }
+  const dur = Math.max(0.5, tFim - tIni + duracaoExtra);
   const { omitidos, avisos } = await prepararContinuos(eventos, sampleRate, (n, total) => {
     if (progresso && total) progresso(0.02 + 0.03 * n / total);
   });
@@ -31,11 +39,13 @@ export async function renderizarOffline(projeto, opcoes = {}, progresso = null) 
   const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = new OAC(2, Math.ceil(dur * sampleRate), sampleRate);
 
-  // Um único grafo, com TODOS os eventos e TODAS as automações.
+  // Um único grafo, com TODOS os eventos e TODAS as automações. Começar
+  // em tIni usa o mesmo caminho do play a partir de um ponto: o tempo
+  // tIni do projeto cai no instante 0 do arquivo.
   construirGrafo(ctx, projeto, eventos, {
     somenteCamadaId: opcoes.somenteCamadaId || null,
-    inicioCtx: 0,
-    deTempo: 0,
+    inicioCtx: -tIni,
+    deTempo: tIni,
     janelaAte: Infinity,
   });
 
@@ -43,6 +53,24 @@ export async function renderizarOffline(projeto, opcoes = {}, progresso = null) 
   const buffer = await ctx.startRendering();
   if (progresso) progresso(1.0);
   return buffer;
+}
+
+/** Início e fim (s) do que as camadas soam: extremos dos polígonos e
+ *  dos eventos calculados (uma relação pode deslocar ataques). */
+export function trechoCamadas(projeto, cams, eventos) {
+  let ini = Infinity, fim = -Infinity;
+  for (const c of cams) {
+    for (const v of c.vertices || []) { ini = Math.min(ini, v.t); fim = Math.max(fim, v.t); }
+    for (const ev of (eventos && eventos.get(c.id)) || []) {
+      const a = ev._cont ? ev._cont.t0 : ev.t;
+      const b = ev._cont ? ev._cont.t1 : ev.t + (ev.dur || 0);
+      if (isFinite(a)) ini = Math.min(ini, a);
+      if (isFinite(b)) fim = Math.max(fim, b);
+    }
+  }
+  ini = Math.max(0, ini);
+  fim = Math.min(projeto.duracaoTotal, fim);
+  return (isFinite(ini) && isFinite(fim) && fim > ini) ? [ini, fim] : null;
 }
 
 // ------------------------------------------------------------

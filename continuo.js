@@ -252,7 +252,7 @@ export function espectroFM(razaoBruta, indice) {
 // ------------------------------------------------------------
 // Render: cluster (senoidal, aditiva, FM)
 // ------------------------------------------------------------
-function listarParciais(desc, sr, poly, lMin, lMax) {
+export function listarParciais(desc, sr, poly, lMin, lMax) {
   const { t0, t1, timbre, quant } = desc;
   const r = prng((desc.semente ^ 0x2F0B4A87) >>> 0);
   const fTeto = Math.min(Math.pow(2, lMax), sr * 0.49);
@@ -1040,7 +1040,7 @@ function portadoraDoMolde(molde, alvo, sr) {
 }
 
 /** Parciais do som base: frequências absolutas e amplitudes. */
-function parciaisEsculpido(timbre, fMin, fMax, sr) {
+export function parciaisEsculpido(timbre, fMin, fMax, sr) {
   const fTeto = sr * 0.49;
   const out = [];
   if (timbre.tipo === 'fm') {

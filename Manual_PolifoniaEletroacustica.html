@@ -163,7 +163,7 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="tela">3. A tela</h2>
 
-<figure><img src="manual-img/tela-geral.png" alt="Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia."><figcaption>Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia.</figcaption></figure>
+<figure><img src="manual-img/tela-geral.png" alt="Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. Cada polígono é preenchido com a anatomia espectral do seu som (seção 4.3): as notas e os harmônicos, as trajetórias do glissando, as bandas da FM do espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia."><figcaption>Um projeto com cinco camadas: Melodia (selecionada) e Contraponto em Nota, ligadas por uma relação; Glissandos, Massa sonora (muda, em cinza) e Espectro esculpido. Cada polígono é preenchido com a anatomia espectral do seu som (seção 4.3): as notas e os harmônicos, as trajetórias do glissando, as bandas da FM do espectro esculpido. No painel, o volume e o reverb da camada; embaixo, as faixas de automação da Melodia.</figcaption></figure>
 
 <div class="tela">
   <div class="painel"><b>Painel lateral</b>Projeto · Ferramentas · Camada selecionada · Camadas · Relações · Legenda · Atalhos</div>
@@ -177,10 +177,10 @@
   <tr><th>Bloco</th><th>Conteúdo</th></tr>
   <tr><td><strong>Projeto</strong></td><td>Novo, Abrir…, Salvar; volume master; duração total da composição (s); tempo do reverb (s); <em>Snap altura</em>, que prende os vértices desenhados nos semitons.</td></tr>
   <tr><td><strong>Ferramentas</strong></td><td>Selecionar, Desenhar, Excluir, Duplicar, Desfazer/Refazer e o zoom: <strong>H−/H+</strong> horizontal, <strong>V−/V+</strong> vertical e <strong>Ajustar</strong>, que enquadra a duração total.</td></tr>
-  <tr><td><strong>Camada selecionada</strong></td><td>Nome, cor, preenchimento, tipo de objeto, volume, ritmo, altura, timbre, envelope e semente (seções 5 a 9).</td></tr>
+  <tr><td><strong>Camada selecionada</strong></td><td>Nome, cor, tipo de objeto, volume, ritmo, altura, timbre, envelope e semente (seções 5 a 9).</td></tr>
   <tr><td><strong>Camadas</strong></td><td>Lista de todas as camadas. Clique no nome para selecionar; <kbd>Shift</kbd> ou <kbd>Ctrl</kbd> + clique para somar à seleção. Em cada linha, os botões <strong>M</strong> (mudo) e <strong>S</strong> (solo); no topo, M e S para todas as camadas (seção 13).</td></tr>
   <tr><td><strong>Relações</strong></td><td>Relações entre camadas (seções 11 e 12).</td></tr>
-  <tr><td><strong>Legenda</strong></td><td>As combinações de objeto, timbre e preenchimento usadas no projeto.</td></tr>
+  <tr><td><strong>Legenda</strong></td><td>As combinações de objeto e timbre usadas no projeto.</td></tr>
 </table>
 
 <h3>3.2 Transporte</h3>
@@ -221,7 +221,15 @@
 </table>
 
 <h3>4.3 Aparência</h3>
-<p><strong>Cor</strong> e <strong>Preenchimento</strong> (hachura, pontos, linhas, xadrez) só mudam o desenho e servem para distinguir as camadas na tela e na legenda.</p>
+<p>A <strong>Cor</strong> só muda o desenho e serve para distinguir as camadas na tela e na legenda.</p>
+<p>O <strong>preenchimento</strong> de cada polígono é um <em>espectrograma esquemático</em>: a anatomia do som que a camada produz, calculada a partir do próprio modelo (não é uma análise do áudio). Cada componente que soa é um traço no plano tempo × frequência, na cor da camada. A opacidade segue a amplitude relativa do parcial no timbre (até −30 dB); dinâmica, envelope e filtros não entram. O fundo da camada é bem leve, para que as sobreposições continuem legíveis.</p>
+<ul>
+  <li><strong>Nota:</strong> cada ataque é um traço na sua altura e duração, com os harmônicos (Aditiva) ou as bandas laterais (FM) acima ou abaixo. Granular aparece tracejado; Ruído, como uma faixa da largura da banda do filtro.</li>
+  <li><strong>Glissando:</strong> as trajetórias e os seus parciais.</li>
+  <li><strong>Massa sonora:</strong> as vozes da grade de alturas e os seus parciais, só onde soam (dentro da área); Granular aparece como pontos e Ruído, como textura.</li>
+  <li><strong>Espectro esculpido:</strong> os parciais do som base nos trechos em que estão dentro do polígono. Um parcial que o polígono corta não aparece.</li>
+</ul>
+<p>Na Nota e no Glissando, os harmônicos que passam da borda do polígono também soam: aparecem fora dele, mais leves. Com curvas de timbre (razão, índice, harmônicos…), o desenho acompanha a mudança do espectro ao longo do tempo.</p>
 
 <div class="note">Todas as edições podem ser desfeitas com <kbd>Ctrl+Z</kbd> e refeitas com <kbd>Ctrl+Y</kbd>; o histórico guarda até 100 passos.</div>
 
@@ -528,7 +536,7 @@
   <li><strong>M e S no topo da lista:</strong> agem em todas as camadas. Se alguma estiver muda (ou em solo), desligam o mudo (ou o solo) de todas; senão, ligam em todas. Ficam acesos enquanto houver alguma camada muda ou em solo.</li>
   <li>Clicar em M ou S não muda a seleção, e as duas ações podem ser desfeitas com <kbd>Ctrl+Z</kbd>.</li>
   <li><strong>Início do ▶:</strong> clique (ou arraste) na <strong>régua do tempo</strong>, a faixa cinza com os segundos no alto do gráfico. Uma marca verde mostra onde o ▶ vai começar. Tocando, a reprodução salta para lá ao soltar o mouse; pausado, o ▶ retoma da marca; parado, o próximo ▶ começa nela. O ■ volta o cursor para a marca, e <kbd>Home</kbd> leva a marca de volta ao 0. No ▶ Seleção, a marca só vale se cair dentro do trecho das camadas selecionadas; fora dele, a seleção toca do começo. A marca não é salva no projeto.</li>
-  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual à maior cauda de reverb dessas camadas (com o pré-delay) + 0,5 s, para o reverb terminar sem corte. O WAV exportado usa a mesma regra. Durante a cauda, o cursor fica parado no fim da seleção.</li>
+  <li><strong>▶ Seleção:</strong> toca só as camadas selecionadas, aplicando as relações entre elas. É útil para ouvir uma ou algumas camadas sem mexer em mudo e solo. O trecho tocado vai do início ao fim das camadas selecionadas, mais uma cauda igual à maior cauda de reverb dessas camadas (com o pré-delay) + 0,5 s, para o reverb terminar sem corte. O WAV exportado com <em>Somente as camadas selecionadas</em> usa a mesma regra: começa no início da primeira camada selecionada. Durante a cauda, o cursor fica parado no fim da seleção.</li>
   <li><strong>⇥ Seguir:</strong> com o botão ligado, o cursor anda livre até o meio da tela; daí em diante a tela corre e o cursor fica no centro. No fim da composição a tela para, e o cursor segue até o fim. Rolar a tela ou dar zoom durante a reprodução pausa o acompanhamento até o próximo ▶. A escolha fica guardada no navegador.</li>
   <li><strong>Volume</strong> da camada e <strong>volume master</strong> ajustam os níveis; a dinâmica da faixa de automação atua por cima do volume, e a curva de volume do master (seção 10.5) por cima do volume master.</li>
   <li><strong>Reverb da camada</strong> (painel, abaixo do volume): <em>Reverb: cauda</em> em segundos (vazio = o <em>Tempo de reverb</em> do projeto) e <em>Largura</em> estéreo do retorno (0% = mono, 100% = estéreo pleno). São fixos por camada. Camadas com a mesma cauda e a mesma largura compartilham um único reverb, o que poupa processamento; o quanto cada camada envia vem da faixa <em>Reverb (envio)</em>.</li>
@@ -555,7 +563,7 @@
   <li>a taxa de amostragem: 44,1 ou 48 kHz;</li>
   <li>o escopo: <em>toda a composição</em> ou <em>somente as camadas selecionadas</em>.</li>
 </ul>
-<p>A exportação é calculada mais rápido que o tempo real, com barra de progresso. O arquivo tem a duração total do projeto mais a cauda do reverb: a maior cauda entre as camadas exportadas, somada ao pré-delay e a 0,5 s.</p>
+<p>A exportação é calculada mais rápido que o tempo real, com barra de progresso. Com <em>Toda a composição</em>, o arquivo tem a duração total do projeto mais a cauda do reverb: a maior cauda entre as camadas exportadas, somada ao pré-delay e a 0,5 s. Com <em>Somente as camadas selecionadas</em>, o arquivo vai do início da primeira camada selecionada ao fim da última, mais a mesma cauda; o tempo antes e depois delas é cortado. Se as camadas estiverem separadas no tempo, o intervalo entre elas fica no arquivo como silêncio (ou com a cauda do reverb).</p>
 
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="amostras">15. Amostras de áudio</h2>

@@ -1089,7 +1089,6 @@ function ligarPainelCamada() {
   const camposSimples = {
     cNome:   (c, el) => { c.nome = el.value; },
     cCor:    (c, el) => { c.cor = el.value; },
-    cPadrao: (c, el) => { c.padraoPreenchimento = el.value; },
     cTipo:   (c, el) => {
       c.tipoObjeto = el.value;
       // Espectro esculpido aceita só Aditiva e FM.
@@ -1824,7 +1823,6 @@ export function atualizarPainel() {
 
     document.getElementById('cNome').value = cam.nome;
     document.getElementById('cCor').value = cam.cor;
-    document.getElementById('cPadrao').value = cam.padraoPreenchimento;
     document.getElementById('cTipo').value = cam.tipoObjeto;
     document.getElementById('cVol').value = cam.volume;
     document.getElementById('cVolVal').textContent = (+cam.volume).toFixed(2);
@@ -2323,13 +2321,13 @@ function atualizarLegenda() {
   div.innerHTML = '';
   const vistos = new Set();
   for (const cam of estado.projeto.camadas) {
-    const chave = cam.tipoObjeto + '|' + cam.padraoPreenchimento + '|' + (cam.timbre && cam.timbre.tipo);
+    const chave = cam.tipoObjeto + '|' + (cam.timbre && cam.timbre.tipo);
     if (vistos.has(chave)) continue;
     vistos.add(chave);
     const item = document.createElement('div');
     item.className = 'item';
     item.innerHTML = `<span class="amostra" style="background:${cam.cor};opacity:.5"></span>
-      <span>${cam.tipoObjeto} + ${(cam.timbre && cam.timbre.tipo) || '?'} · ${cam.padraoPreenchimento}</span>`;
+      <span>${cam.tipoObjeto} + ${(cam.timbre && cam.timbre.tipo) || '?'}</span>`;
     div.appendChild(item);
   }
 }

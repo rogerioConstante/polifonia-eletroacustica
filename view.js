@@ -5,6 +5,7 @@
 // ============================================================
 
 import { estado, estaSelecionada, camadaSelecionada, extensaoTemporal, donoAutomacao } from './model.js';
+import { eventosParaDesenho, anatomiaCamada } from './espectro.js';
 import {
   escalaDe, normalizar, aplicavel, padraoParametro, formatarParametro,
   corParametro, nomeRazao, curvaDesligada,
@@ -203,10 +204,11 @@ function desenharPoligono(cam) {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
   ctx.clip();
-  ctx.fillStyle = corComAlfa(cor, muda ? 0.25 : 0.30);
+  // Fundo leve: as sobreposições continuam legíveis.
+  ctx.fillStyle = corComAlfa(cor, muda ? 0.05 : 0.08);
   ctx.fillRect(CALHA_PX, 0, W - CALHA_PX, H);
-  desenharPadrao(cam.padraoPreenchimento, cor);
   ctx.restore();
+  desenharAnatomia(cam, pts, cor, muda);
 
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
@@ -245,33 +247,154 @@ function desenharLinhaTemporaria(v, cor) {
   ctx.strokeStyle = cor; ctx.lineWidth = 2; ctx.stroke();
 }
 
-function desenharPadrao(tipo, cor) {
-  const passo = 14;
-  ctx.strokeStyle = corComAlfa(cor, 0.35);
-  ctx.fillStyle = corComAlfa(cor, 0.35);
-  ctx.lineWidth = 1;
-  if (tipo === 'hachura') {
-    ctx.beginPath();
-    for (let x = CALHA_PX - H; x < W + H; x += passo) {
-      ctx.moveTo(x, 0); ctx.lineTo(x + H, H);
+// ------------------------------------------------------------
+// Preenchimento: anatomia espectral (ver espectro.js)
+// ------------------------------------------------------------
+// Os traços ficam guardados em coordenadas do gráfico (tempo, log2 f):
+// zoom e rolagem só redesenham. O cálculo é refeito quando o projeto
+// muda; durante um arraste, no máximo a cada ~2× o custo do cálculo
+// (até lá vale o desenho anterior, recortado pelo polígono novo).
+const _anat = { chave: null, mapa: new Map(), porCamada: new Map(), fim: 0, custo: 0, timer: null };
+
+function anatomias() {
+  const p = estado.projeto;
+  const chave = JSON.stringify([p.camadas, p.relacoes, p.duracaoTotal]);
+  if (chave === _anat.chave) return _anat.mapa;
+  const espera = Math.min(400, _anat.custo * 2) - (performance.now() - _anat.fim);
+  if (_anat.chave !== null && espera > 0) {
+    if (!_anat.timer) _anat.timer = setTimeout(() => { _anat.timer = null; marcarRender(); }, espera + 5);
+    return _anat.mapa;
+  }
+  const t0 = performance.now();
+  const mapa = new Map(), porCamada = new Map();
+  let eventos = null;
+  for (const cam of p.camadas) {
+    // Massa, glissando e esculpido dependem só da camada: reaproveitados.
+    const chaveCam = cam.tipoObjeto === 'nota' ? null
+      : JSON.stringify([cam.vertices, cam.tipoObjeto, cam.timbre, cam.automacoes,
+                        cam.densidadeGliss, cam.quantizacaoAltura, cam.semente, p.duracaoTotal]);
+    const ant = chaveCam && _anat.porCamada.get(cam.id);
+    let an;
+    if (ant && ant.chave === chaveCam) an = ant.an;
+    else {
+      if (!eventos) eventos = eventosParaDesenho(p);
+      try { an = anatomiaCamada(cam, eventos.get(cam.id)); } catch (e) { an = null; }
     }
-    ctx.stroke();
-  } else if (tipo === 'pontos') {
-    for (let x = CALHA_PX; x < W; x += passo) {
-      for (let y = 0; y < H; y += passo) {
-        ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI * 2); ctx.fill();
-      }
+    mapa.set(cam.id, an);
+    if (chaveCam) porCamada.set(cam.id, { chave: chaveCam, an });
+  }
+  _anat.chave = chave; _anat.mapa = mapa; _anat.porCamada = porCamada;
+  _anat.fim = performance.now(); _anat.custo = _anat.fim - t0;
+  return mapa;
+}
+
+const NIVEIS = 6;
+/** Faixa de opacidade (0..NIVEIS-1) pela amplitude relativa, de −30 a 0 dB. */
+function nivelDe(a) {
+  const db = 20 * Math.log10(Math.max(a, 1e-6));
+  return Math.max(0, Math.min(NIVEIS - 1, Math.floor((db + 30) / 30 * NIVEIS)));
+}
+const alfaDoNivel = (n) => 0.12 + 0.60 * (n + 0.5) / NIVEIS;
+// Parciais fortes mais espessos: a fundamental se destaca dos harmônicos.
+const larguraDoNivel = (n) => n >= NIVEIS - 1 ? 2 : n >= NIVEIS - 3 ? 1.5 : 1;
+
+const _texturas = new Map();
+function texturaRuido(cor) {
+  let t = _texturas.get(cor);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const g = c.getContext('2d');
+  let s = 12345;
+  const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = corComAlfa(cor, 0.15 + 0.45 * r());
+    g.fillRect(Math.floor(r() * 96), Math.floor(r() * 96), 1 + (r() < 0.3 ? 1 : 0), 1);
+  }
+  t = ctx.createPattern(c, 'repeat');
+  _texturas.set(cor, t);
+  return t;
+}
+
+function desenharAnatomia(cam, pts, cor, muda) {
+  const an = anatomias().get(cam.id);
+  if (!an) return;
+  const poli = new Path2D();
+  poli.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) poli.lineTo(pts[i][0], pts[i][1]);
+  poli.closePath();
+
+  const base = Math.log2(estado.fMin), zy = estado.zoomY, zx = estado.zoomX, sx = estado.scrollX;
+  const X = (t) => CALHA_PX + (t - sx) * zx;
+  const Y = (l) => H - (l - base) * zy;
+  const fora = (xa, xb, ya, yb) => (xa < CALHA_PX && xb < CALHA_PX) || (xa > W && xb > W) ||
+                                   (ya < 0 && yb < 0) || (ya > H && yb > H);
+
+  // Traços agrupados por faixa de opacidade: um caminho por faixa.
+  const linhas = Array.from({ length: NIVEIS }, () => null);
+  const juntar = (vet, destino) => {
+    for (let i = 0; i < vet.length; i += 5) {
+      const xa = X(vet[i]), xb = X(vet[i + 2]), ya = Y(vet[i + 1]), yb = Y(vet[i + 3]);
+      if (fora(xa, xb, ya, yb)) continue;
+      const n = nivelDe(vet[i + 4]);
+      const p = destino[n] || (destino[n] = new Path2D());
+      p.moveTo(xa, ya); p.lineTo(Math.max(xb, xa + 0.5), yb);
     }
-  } else if (tipo === 'linhas') {
-    ctx.beginPath();
-    for (let y = 0; y < H; y += passo) { ctx.moveTo(CALHA_PX, y); ctx.lineTo(W, y); }
-    ctx.stroke();
-  } else if (tipo === 'xadrez') {
-    for (let x = CALHA_PX; x < W; x += passo) {
-      for (let y = 0; y < H; y += passo) {
-        if (((x / passo) + (y / passo)) % 2 === 0) ctx.fillRect(x, y, passo, passo);
-      }
+  };
+  juntar(an.linhas, linhas);
+  const tracos = Array.from({ length: NIVEIS }, () => null);
+  juntar(an.tracos, tracos);
+  let pontos = null;
+  for (let i = 0; i < an.pontos.length; i += 3) {
+    const x = X(an.pontos[i]), y = Y(an.pontos[i + 1]);
+    if (x < CALHA_PX || x > W || y < 0 || y > H) continue;
+    (pontos || (pontos = new Path2D())).rect(x - 0.8, y - 0.8, 1.6, 1.6);
+  }
+
+  // Na massa, muitas vozes próximas: traços mais leves.
+  const kTipo = cam.tipoObjeto === 'continuo' ? 0.6 : 1;
+  const pintar = (fator) => {
+    for (let n = 0; n < NIVEIS; n++) {
+      if (!linhas[n]) continue;
+      ctx.lineWidth = larguraDoNivel(n);
+      ctx.strokeStyle = corComAlfa(cor, alfaDoNivel(n) * fator * kTipo);
+      ctx.stroke(linhas[n]);
     }
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.5;
+    for (let n = 0; n < NIVEIS; n++) {
+      if (!tracos[n]) continue;
+      ctx.strokeStyle = corComAlfa(cor, alfaDoNivel(n) * fator);
+      ctx.stroke(tracos[n]);
+    }
+    ctx.setLineDash([]);
+    ctx.lineCap = 'butt';
+    for (let i = 0; i < an.bandas.length; i += 6) {
+      const xa = X(an.bandas[i]), xb = X(an.bandas[i + 2]);
+      const ya = Y(an.bandas[i + 1]), yb = Y(an.bandas[i + 3]);
+      if (fora(xa, xb, ya, yb)) continue;
+      ctx.lineWidth = Math.max(1, an.bandas[i + 5] * zy);
+      ctx.strokeStyle = corComAlfa(cor, 0.22 * fator);
+      ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(Math.max(xb, xa + 0.5), yb); ctx.stroke();
+    }
+    if (pontos) { ctx.fillStyle = corComAlfa(cor, 0.55 * fator); ctx.fill(pontos); }
+    if (an.area) { ctx.fillStyle = texturaRuido(cor); ctx.globalAlpha = fator; ctx.fill(poli); ctx.globalAlpha = 1; }
+  };
+
+  const fMuda = muda ? 0.5 : 1;
+  ctx.save();
+  ctx.clip(poli);
+  pintar(fMuda);
+  ctx.restore();
+  // Harmônicos da nota e do glissando soam acima do polígono: mais leves.
+  if (an.recorte === 'livre') {
+    const foraPoli = new Path2D();
+    foraPoli.rect(CALHA_PX, 0, W - CALHA_PX, H);
+    foraPoli.addPath(poli);
+    ctx.save();
+    ctx.clip(foraPoli, 'evenodd');
+    pintar(0.45 * fMuda);
+    ctx.restore();
   }
 }
 
