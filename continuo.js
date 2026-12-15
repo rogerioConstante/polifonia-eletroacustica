@@ -212,6 +212,27 @@ export function besselJ(n, x) {
   return soma / M;
 }
 
+/** J_0..J_nMax em x de uma vez: a mesma integral de besselJ, com
+ *  cos(nτ − x·sen τ) obtido por rotação (dois senos/cossenos por passo
+ *  em vez de um cosseno por termo). Coincide com besselJ (~1e-15). */
+export function besselTodos(nMax, x) {
+  const M = Math.max(64, 2 * (nMax + Math.ceil(Math.abs(x))) + 32);
+  const soma = new Float64Array(nMax + 1);
+  for (let i = 0; i < M; i++) {
+    const tau = Math.PI * (i + 0.5) / M;
+    const base = -x * Math.sin(tau);
+    let c = Math.cos(base), s = Math.sin(base);
+    const pc = Math.cos(tau), ps = Math.sin(tau);
+    for (let n = 0; n <= nMax; n++) {
+      soma[n] += c;
+      const c2 = c * pc - s * ps;
+      s = s * pc + c * ps; c = c2;
+    }
+  }
+  for (let n = 0; n <= nMax; n++) soma[n] /= M;
+  return soma;
+}
+
 /** Fatores de frequência e amplitudes, relativos à fundamental. */
 function moldeEspectral(timbre) {
   if (timbre.tipo === 'aditiva') {
@@ -232,10 +253,11 @@ export function espectroFM(razaoBruta, indice) {
   const razao = razaoBruta > 0 ? razaoBruta : 2;
   const beta = Math.max(0, indice) / razao;
   const kMax = Math.min(400, Math.ceil(beta) + 8);
+  const J = besselTodos(kMax, beta);
   const mapa = new Map();
   for (let k = -kMax; k <= kMax; k++) {
     const n = Math.abs(k);
-    let a = besselJ(n, beta);
+    let a = J[n];
     if (k < 0 && n % 2 === 1) a = -a;
     let r = 1 + k * razao;
     if (r < 0) { r = -r; a = -a; }
@@ -685,6 +707,29 @@ function esculpidoAutomatizado(desc) {
 /** Peso do harmônico h com nH (fracionário) harmônicos. */
 const pesoHarm = (h, nH) => Math.max(0, Math.min(1, nH - (h - 1)));
 
+/** Suavidade dos harmônicos (Aditiva): quando a curva de harmônicos muda,
+ *  cada harmônico entra e sai em `rampa` pontos de controle, em vez de
+ *  acompanhar a velocidade da curva. A subida começa quando o peso sobe;
+ *  a descida termina quando ele cai (sempre por dentro, como a borda do
+ *  esculpido), com forma de cosseno. P: pesos 0..1; devolve um novo vetor. */
+export function suavizarPesos(P, rampa) {
+  if (!(rampa > 1)) return P;
+  const Q = P.length, passo = 1 / rampa;
+  const G = Float64Array.from(P);
+  for (let k = 1; k < Q; k++) G[k] = Math.min(G[k], G[k - 1] + passo);
+  for (let k = Q - 2; k >= 0; k--) G[k] = Math.min(G[k], G[k + 1] + passo);
+  for (let k = 0; k < Q; k++) {
+    if (G[k] < P[k] && P[k] > 0) G[k] = P[k] * (0.5 - 0.5 * Math.cos(Math.PI * G[k] / P[k]));
+  }
+  return G;
+}
+
+/** Suavidade dos harmônicos em quadros de controle (0 = desligada). */
+function rampaHarmonicos(timbre, sr) {
+  const ms = Math.max(0, Math.min(2000, +(timbre && timbre.suavidadeHarmMs) || 0));
+  return ms > 0 ? ms / 1000 * sr / CTRL_AMOSTRAS : 0;
+}
+
 /** Valores de uma função do tempo em cada quadro de controle. */
 function porQuadro(fn, quadros, tq) {
   const v = new Float64Array(quadros);
@@ -699,16 +744,26 @@ function tabelaBessel(beta, quadros) {
   const K = Math.min(400, Math.ceil(bMax) + 8);
   const J = [];
   for (let m = 0; m <= K; m++) J.push(new Float32Array(quadros));
+  // β muda devagar (curvas de timbre): a tabela é calculada a cada
+  // PASSO_BESSEL quadros (~21 ms) e interpolada linearmente entre eles.
+  const PASSO_BESSEL = 16;
   const cache = new Map();
-  for (let k = 0; k < quadros; k++) {
+  const coluna = (k) => {
     const chave = Math.round(beta[k] * 1e4);
     let col = cache.get(chave);
     if (!col) {
-      col = new Float64Array(K + 1);
-      for (let m = 0; m <= K; m++) col[m] = besselJ(m, beta[k]);
+      col = besselTodos(K, beta[k]);
       if (cache.size < 20000) cache.set(chave, col);
     }
-    for (let m = 0; m <= K; m++) J[m][k] = col[m];
+    return col;
+  };
+  for (let k0 = 0; k0 < quadros; k0 += PASSO_BESSEL) {
+    const k1 = Math.min(quadros - 1, k0 + PASSO_BESSEL);
+    const c0 = coluna(k0), c1 = coluna(k1);
+    for (let k = k0; k < (k1 === quadros - 1 ? quadros : k1); k++) {
+      const u = k1 > k0 ? (k - k0) / (k1 - k0) : 0;
+      for (let m = 0; m <= K; m++) J[m][k] = c0[m] + (c1[m] - c0[m]) * u;
+    }
   }
   return { J, K };
 }
@@ -716,7 +771,7 @@ function tabelaBessel(beta, quadros) {
 /** Molde variável (relativo à fundamental): componentes c = 0..n-1;
  *  preencher(c, R, A) escreve por quadro o fator de frequência (com
  *  sinal) e a amplitude (com sinal). kFM(c) = índice da banda na FM. */
-function moldeVariavel(desc, quadros, tq) {
+function moldeVariavel(desc, quadros, tq, sr) {
   const t = desc.timbre, a = desc.auto;
   if (t.tipo === 'fm') {
     const razao = porQuadro(funcaoTimbre(a, 'razao', t.razao ?? 2), quadros, tq);
@@ -740,11 +795,15 @@ function moldeVariavel(desc, quadros, tq) {
     const incl = porQuadro(funcaoTimbre(a, 'inclinacao', t.inclinacao ?? 1.5), quadros, tq);
     let nMax = 1;
     for (let k = 0; k < quadros; k++) { nH[k] = Math.max(1, Math.min(32, nH[k])); nMax = Math.max(nMax, nH[k]); }
+    const rampa = rampaHarmonicos(t, sr);
     return {
       n: Math.ceil(nMax - 1e-9), fm: false,
       preencher(c, R, A) {
         const h = c + 1;
-        for (let q = 0; q < quadros; q++) { R[q] = h; A[q] = pesoHarm(h, nH[q]) / Math.pow(h, incl[q]); }
+        const P = new Float64Array(quadros);
+        for (let q = 0; q < quadros; q++) P[q] = pesoHarm(h, nH[q]);
+        const W = suavizarPesos(P, rampa);
+        for (let q = 0; q < quadros; q++) { R[q] = h; A[q] = W[q] / Math.pow(h, incl[q]); }
       },
     };
   }
@@ -821,7 +880,7 @@ function renderGlissDinamico(desc, sr, n, poly) {
   const saida = new Float64Array(n);
   const { linhas, ganhos, N, quadros } = calcularTrajetorias(desc, sr, n, poly);
   const tq = instanteDoQuadro(desc, sr);
-  const molde = moldeVariavel(desc, quadros, tq);
+  const molde = moldeVariavel(desc, quadros, tq, sr);
   const r = prng((desc.semente ^ 0x41C64E6D) >>> 0);
   const R = new Float64Array(quadros), A = new Float64Array(quadros);
   const W = new Float64Array(quadros), G = new Float64Array(quadros);
@@ -852,7 +911,7 @@ function renderClusterDinamico(desc, sr, n, poly, lMin, lMax) {
   const quadros = Math.ceil(n / CTRL_AMOSTRAS) + 2;
   const tq = instanteDoQuadro(desc, sr);
   const dentro = mascaraPorQuadro(poly, quadros, tq);
-  const molde = moldeVariavel(desc, quadros, tq);
+  const molde = moldeVariavel(desc, quadros, tq, sr);
   const r = prng((desc.semente ^ 0x2F0B4A87) >>> 0);
   const R = new Float64Array(quadros), A = new Float64Array(quadros);
   const W = new Float64Array(quadros), G = new Float64Array(quadros);
@@ -955,12 +1014,19 @@ function renderEsculpidoDinamico(desc, sr, n, poly) {
       }
       return { nH, incl, niv, nMax: Math.ceil(nMax - 1e-9) };
     };
+    const rampa = rampaHarmonicos(t, sr);
+    const pesosSuaves = (h, nH) => {
+      const P = new Float64Array(quadros);
+      for (let q = 0; q < quadros; q++) P[q] = pesoHarm(h, nH[q]);
+      return suavizarPesos(P, rampa);
+    };
     if (original) {
       const o = forma('nHarm', 'inclinacao', 'nivel', t.nHarm ?? 6, t.inclinacao ?? 1.5, t.nivel ?? 100);
       for (let h = 1; h <= o.nMax; h++) {
         comps.push({ fase: r() * 2 * Math.PI, preencher(F, A) {
+          const W = pesosSuaves(h, o.nH);
           for (let q = 0; q < quadros; q++) {
-            F[q] = f1[q] * h; A[q] = o.niv[q] * pesoHarm(h, o.nH[q]) / Math.pow(h, o.incl[q]);
+            F[q] = f1[q] * h; A[q] = o.niv[q] * W[q] / Math.pow(h, o.incl[q]);
           }
         } });
       }
@@ -970,9 +1036,10 @@ function renderEsculpidoDinamico(desc, sr, n, poly) {
       const emHz = t.tipoEspelho === 'hz';
       for (let h = 1; h <= e.nMax; h++) {
         comps.push({ fase: r() * 2 * Math.PI, preencher(F, A) {
+          const W = pesosSuaves(h, e.nH);
           for (let q = 0; q < quadros; q++) {
             F[q] = emHz ? f2[q] - (h - 1) * f1[q] : f2[q] / h;
-            A[q] = e.niv[q] * pesoHarm(h, e.nH[q]) / Math.pow(h, e.incl[q]);
+            A[q] = e.niv[q] * W[q] / Math.pow(h, e.incl[q]);
           }
         } });
       }

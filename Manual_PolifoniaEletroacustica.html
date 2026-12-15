@@ -191,6 +191,7 @@
   <tr><td><strong>■</strong></td><td>Para a reprodução.</td></tr>
   <tr><td><strong>⤓ WAV</strong></td><td>Abre a exportação em WAV (seção 14).</td></tr>
   <tr><td><strong>⇥ Seguir</strong></td><td>Liga/desliga o acompanhamento do cursor: durante a reprodução, a tela corre e o cursor fica no centro (seção 13). Fica azul quando ligado.</td></tr>
+  <tr><td><strong>Parciais fora</strong></td><td>Mostra ou esconde, no desenho, os harmônicos da Nota e do Glissando que soam além da borda do polígono (seção 4.3). O som não muda. Fica azul quando ligado; a escolha fica guardada no navegador.</td></tr>
 </table>
 <p>À direita aparecem o tempo atual, o medidor de nível e as mensagens do programa, como “calculando sons (3/8)…”, “ponto removido” ou “salvo”.</p>
 
@@ -224,12 +225,12 @@
 <p>A <strong>Cor</strong> só muda o desenho e serve para distinguir as camadas na tela e na legenda.</p>
 <p>O <strong>preenchimento</strong> de cada polígono é um <em>espectrograma esquemático</em>: a anatomia do som que a camada produz, calculada a partir do próprio modelo (não é uma análise do áudio). Cada componente que soa é um traço no plano tempo × frequência, na cor da camada. A opacidade segue a amplitude relativa do parcial no timbre (até −30 dB); dinâmica, envelope e filtros não entram. O fundo da camada é bem leve, para que as sobreposições continuem legíveis.</p>
 <ul>
-  <li><strong>Nota:</strong> cada ataque é um traço na sua altura e duração, com os harmônicos (Aditiva) ou as bandas laterais (FM) acima ou abaixo. Granular aparece tracejado; Ruído, como uma faixa da largura da banda do filtro.</li>
+  <li><strong>Nota:</strong> cada ataque é uma silhueta na sua altura e duração, como uma forma de onda: a espessura segue o envelope do ataque (ataque, decaimento, sustentação e repouso, com a variação do rigor). Os harmônicos (Aditiva) e as bandas laterais (FM) têm a mesma forma, mais finos. No Ruído, a silhueta tem a largura da banda do filtro.</li>
   <li><strong>Glissando:</strong> as trajetórias e os seus parciais.</li>
   <li><strong>Massa sonora:</strong> as vozes da grade de alturas e os seus parciais, só onde soam (dentro da área); Granular aparece como pontos e Ruído, como textura.</li>
   <li><strong>Espectro esculpido:</strong> os parciais do som base nos trechos em que estão dentro do polígono. Um parcial que o polígono corta não aparece.</li>
 </ul>
-<p>Na Nota e no Glissando, os harmônicos que passam da borda do polígono também soam: aparecem fora dele, mais leves. Com curvas de timbre (razão, índice, harmônicos…), o desenho acompanha a mudança do espectro ao longo do tempo.</p>
+<p>Na Nota e no Glissando, os harmônicos que passam da borda do polígono também soam: aparecem fora dele, mais leves. O botão <strong>Parciais fora</strong>, na barra de transporte, esconde essa parte quando o gráfico fica cheio demais (só o desenho muda). Com curvas de timbre (razão, índice, harmônicos…), cada parcial é um traço contínuo que acompanha a mudança do espectro ao longo do tempo.</p>
 
 <div class="note">Todas as edições podem ser desfeitas com <kbd>Ctrl+Z</kbd> e refeitas com <kbd>Ctrl+Y</kbd>; o histórico guarda até 100 passos.</div>
 
@@ -337,7 +338,7 @@
 <table>
   <tr><th>Timbre</th><th>Parâmetros</th><th>Observações</th></tr>
   <tr><td><strong>Senoidal</strong></td><td>—</td><td>Tom puro.</td></tr>
-  <tr><td><strong>Aditiva</strong></td><td>Harmônicos (1–32); Inclinação</td><td>Soma de harmônicos; quanto maior a inclinação, mais rápido caem as amplitudes dos harmônicos agudos.</td></tr>
+  <tr><td><strong>Aditiva</strong></td><td>Harmônicos (1–32); Inclinação; Suavidade harm. (ms)</td><td>Soma de harmônicos; quanto maior a inclinação, mais rápido caem as amplitudes dos harmônicos agudos. A <em>suavidade dos harmônicos</em> vale quando há uma curva de Harmônicos: cada harmônico que entra ou sai faz isso numa rampa (em cosseno) com essa duração, em vez de acompanhar a velocidade da curva, que, se for rápida, faz cada entrada soar como um pequeno ataque. Vai de 0 (como antes) a 2000 ms; na Nota, fica limitada a metade da duração de cada nota, para que o harmônico possa entrar e sair.</td></tr>
   <tr><td><strong>FM simples</strong></td><td>Razão; Índice</td><td>Uma portadora e uma moduladora. A <strong>razão</strong> (moduladora ÷ portadora) define onde ficam as bandas laterais. O <strong>índice</strong> define quanta energia vai para elas (brilho).</td></tr>
   <tr><td><strong>Granular</strong></td><td>Material; Duração do grão (ms); Suavização (%); Aleatoriedade (%); Sobreposição (Nota) ou Densidade (Glissando, Massa)</td><td>Grãos de senoide ou de um arquivo de áudio (seção 15). Suavização 100% = grão triangular; 0% = retangular.</td></tr>
   <tr><td><strong>Ruído filtrado</strong></td><td>Q do filtro (Nota); Largura da banda em semitons (Glissando)</td><td>Na Massa sonora, ruído branco limitado à área do polígono.</td></tr>
@@ -359,6 +360,7 @@
   <li><strong>Original:</strong> fundamental f1 e harmônicos f1·h (até 256), com inclinação e nível próprios;</li>
   <li><strong>Espelho:</strong> parte da fundamental f2 e desce. O espelhamento <em>A · intervalos</em> usa f2/h (os intervalos da série harmônica invertidos); o <em>B · Hz</em> usa f2 − (h−1)·f1 (as mesmas distâncias em Hz, para baixo).</li>
 </ul>
+<p>A <strong>Suavidade harm.</strong> (ms), abaixo das duas formas, vale para as curvas de Harmônicos de ambas, como na Aditiva dos outros objetos (tabela da seção 8).</p>
 <p><strong>FM:</strong> a <strong>Referência</strong> pode ser:</p>
 <ul>
   <li><em>Portadora:</em> o valor em Hz é a própria portadora;</li>
@@ -475,12 +477,12 @@
 
 <table>
   <tr><th>Aspecto</th><th>O que faz</th></tr>
-  <tr><td><strong>Ritmo</strong></td><td>Desloca ataques da dependente para coincidir com ataques próximos da referência (até 0,25 s de distância).</td></tr>
+  <tr><td><strong>Ritmo</strong></td><td>Desloca ataques da dependente para coincidir com ataques da referência, um para um (nunca dois ataques da dependente no mesmo ataque da referência). Os pares mais próximos são ligados primeiro, até atingir a porcentagem; o <em>alcance</em> (a maior distância percorrida) é calculado automaticamente e aparece ao lado do valor atingido. A 100%, coincidem todos os ataques do lado que tem menos ataques: todos os da dependente, ou, se a dependente tiver mais ataques, todos os da referência (os restantes ficam onde estão). Contam só os ataques da referência que caem dentro do polígono da dependente.</td></tr>
   <tr><td><strong>Direção</strong></td><td>Faz o movimento melódico da dependente (sobe, desce, repete) seguir o da referência.</td></tr>
   <tr><td><strong>Intervalar</strong></td><td>Faz os intervalos melódicos da dependente reproduzirem os da referência.</td></tr>
   <tr><td><strong>Harmônico</strong></td><td>Controla os intervalos verticais entre as duas camadas (seção 12).</td></tr>
 </table>
-<p>A porcentagem é a chance de cada evento ser corrigido. Abaixo de cada relação aparece o valor <strong>atingido</strong> e os ajustes feitos:</p>
+<p>No ritmo, a porcentagem é a fração de ataques que coincidem; nos outros aspectos, é a chance de cada evento ser corrigido. Abaixo de cada relação aparece o valor <strong>atingido</strong> e os ajustes feitos:</p>
 <ul>
   <li>notas transpostas por oitava;</li>
   <li>notas realocadas para caber no polígono;</li>

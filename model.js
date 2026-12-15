@@ -43,6 +43,8 @@ export function timbrePadrao(tipo) {
     case 'aditiva':
       return {
         tipo: 'aditiva', nHarm: 6, inclinacao: 1.5,
+        // Entrada/saída dos harmônicos quando a curva de harmônicos muda (ms).
+        suavidadeHarmMs: 0,
         // Campos abaixo: usados só no Espectro esculpido.
         original: true,       // série harmônica a partir da fundamental f1
         // f1: automático = freq. mínima do polígono; manual = fundOrig (Hz)
@@ -300,8 +302,9 @@ export const estado = {
   fMin: 55,
   oitavasVisiveis: 4,
   snapAltura: false,
-  modoMaster: false,
-  inicioPlay: 0,       // ponto de início do ▶ (clique na régua do tempo)   // faixas de automação mostram o master
+  modoMaster: false,        // faixas de automação mostram o master
+  inicioPlay: 0,            // ponto de início do ▶ (clique na régua do tempo)
+  parciaisFora: true,       // desenho: parciais da nota e do glissando fora do polígono
   _undo: [],
   _redo: [],
 };

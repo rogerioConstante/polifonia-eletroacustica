@@ -59,7 +59,7 @@ export function initUI(canvasEl) {
   ligarExportacao();
 
   motor._onFrame = () => { seguirCursor(); marcarRender(); };
-  motor._onStatus = setStatus;
+  motor._onStatus = (txt) => setStatus(txt, true);  // andamento do cálculo
   motor._onFim = () => {
     const btnPlay = document.getElementById('btnPlay');
     if (btnPlay) btnPlay.textContent = '▶';
@@ -136,6 +136,27 @@ function ligarMaster() {
   };
 }
 let ultimaSelecaoVista = '';
+
+// Parciais fora do polígono (desenho): preferência guardada no navegador.
+const CHAVE_FORA = 'polifonia_parciais_fora';
+try { estado.parciaisFora = localStorage.getItem(CHAVE_FORA) !== '0'; } catch (_) {}
+function ligarParciaisFora() {
+  const b = document.getElementById('btnFora'); if (!b) return;
+  const atualizar = () => {
+    b.classList.toggle('ativo', estado.parciaisFora);
+    b.title = estado.parciaisFora
+      ? 'Parciais fora do polígono: visíveis (harmônicos da Nota e do Glissando que soam além da borda)'
+      : 'Parciais fora do polígono: ocultos (só o desenho; o som não muda)';
+  };
+  b.onclick = () => {
+    estado.parciaisFora = !estado.parciaisFora;
+    try { localStorage.setItem(CHAVE_FORA, estado.parciaisFora ? '1' : '0'); } catch (_) {}
+    atualizar();
+    setStatus(estado.parciaisFora ? 'parciais fora do polígono: visíveis' : 'parciais fora do polígono: ocultos');
+    marcarRender();
+  };
+  atualizar();
+}
 
 function ligarSeguir() {
   const b = document.getElementById('btnSeguir'); if (!b) return;
@@ -221,6 +242,7 @@ async function aplicarInicioPlay() {
 // -------- Transporte --------
 function ligarTransporte() {
   ligarSeguir();
+  ligarParciaisFora();
   ligarMaster();
   const btnPlay = document.getElementById('btnPlay');
   const btnPlayCamada = document.getElementById('btnPlayCamada');
@@ -731,6 +753,8 @@ function ligarMouse() {
   canvas.addEventListener('dblclick', onDblClick);
   canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+  const faixas = document.getElementById('automacoes');
+  if (faixas) faixas.addEventListener('wheel', onWheelFaixas, { passive: false });
 }
 const RAIO_VERTICE_PX = 7;
 const RAIO_ARESTA_PX = 6;
@@ -892,11 +916,7 @@ function onWheel(e) {
   interacaoManualTela();
   const { x, y } = posMouse(e);
   if (e.ctrlKey) {
-    const tAntes = xParaT(x);
-    const fator = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    estado.zoomX = Math.max(10, Math.min(1000, estado.zoomX * fator));
-    const tDepois = xParaT(x);
-    estado.scrollX += tAntes - tDepois;
+    zoomHorizontal(x, e.deltaY);
   } else if (e.altKey) {
     // Centrado no mouse: a altura sob o cursor fica no mesmo lugar.
     // (Alguns navegadores entregam Alt+roda em deltaX.)
@@ -911,6 +931,29 @@ function onWheel(e) {
     estado.scrollX += e.deltaY * 0.002 * ((tamanhoCanvas().W - CALHA_PX) / estado.zoomX);
     estado.scrollX = Math.max(0, estado.scrollX);
   }
+  marcarRender();
+}
+/** Zoom horizontal centrado em x (coordenada do gráfico): o instante sob
+ *  o ponteiro fica no mesmo lugar. */
+function zoomHorizontal(x, deltaY) {
+  if (!deltaY) return;
+  const tAntes = xParaT(x);
+  const fator = deltaY < 0 ? 1.15 : 1 / 1.15;
+  estado.zoomX = Math.max(10, Math.min(1000, estado.zoomX * fator));
+  estado.scrollX += tAntes - xParaT(x);
+}
+/** Ctrl+roda sobre as faixas de automação: o mesmo zoom do gráfico (sem
+ *  isso, o navegador aplicava o zoom da página). A roda sem Ctrl continua
+ *  rolando a lista de faixas. */
+function onWheelFaixas(e) {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  interacaoManualTela();
+  const cv = e.target.closest && e.target.closest('.faixaCanvas');
+  // Nas faixas, x = 0 corresponde à borda da calha do gráfico.
+  const x = cv ? e.clientX - cv.getBoundingClientRect().left + CALHA_PX
+               : CALHA_PX + (tamanhoCanvas().W - CALHA_PX) / 2;
+  zoomHorizontal(x, e.deltaY || e.deltaX);
   marcarRender();
 }
 function fecharPoligono() {
@@ -1288,6 +1331,7 @@ function renderizarTimbre(cam) {
   } else if (t.tipo === 'aditiva') {
     campo('nHarm', 'Harmônicos', 1, 32, 1, t.nHarm ?? 6);
     campo('inclinacao', 'Inclinação', 0.1, 5, 0.1, t.inclinacao ?? 1.5);
+    campoSuavidadeHarm(campo, t, cam);
   } else if (t.tipo === 'fm') {
     let atualizarFreq = null;
     if (cam.tipoObjeto === 'esculpido') {
@@ -1393,6 +1437,23 @@ function renderizarAditivaEsculpida(box, cam, t, campo) {
   campo('nHarmEsp', 'Harmônicos', 1, 256, 1, t.nHarmEsp ?? 6);
   campo('inclinacaoEsp', 'Inclinação', 0.1, 5, 0.1, t.inclinacaoEsp ?? 1.5);
   campo('nivelEsp', 'Nível', 0, 100, 1, t.nivelEsp ?? 100, '%');
+  campoSuavidadeHarm(campo, t, cam);
+}
+
+/** Suavidade dos harmônicos (Aditiva): entrada e saída de cada harmônico
+ *  quando a curva de harmônicos muda. */
+function campoSuavidadeHarm(campo, t, cam) {
+  campo('suavidadeHarmMs', 'Suavidade harm.', 0, 2000, 10, t.suavidadeHarmMs ?? 0, 'ms');
+  const inp = document.getElementById('suavidadeHarmMs');
+  if (!inp) return;
+  inp.title = 'Suavidade dos harmônicos: com uma curva de Harmônicos, cada harmônico entra e sai '
+    + 'em uma rampa com esta duração (0 = acompanha a curva, como antes).'
+    + (cam.tipoObjeto === 'nota' ? ' Na nota, no máximo metade da duração dela.' : '');
+  inp.addEventListener('change', () => {
+    const cam2 = camadaSelecionada(); if (!cam2) return;
+    cam2.timbre.suavidadeHarmMs = Math.max(0, Math.min(2000, +inp.value || 0));
+    inp.value = cam2.timbre.suavidadeHarmMs;
+  });
 }
 
 /** Frequências mínima e máxima dos vértices do polígono. */
@@ -2129,7 +2190,8 @@ function atualizarListaRelacoes() {
       const dep = camadaPorId(depId); if (!dep) continue;
       const a = atingidos.get(depId + ':' + r.id) || {};
       const vals = [];
-      if (r.ritmo != null) vals.push(`ritmo ${a.ritmo ?? '—'}%`);
+      if (r.ritmo != null) vals.push(`ritmo ${a.ritmo ?? '—'}%` +
+        (a.alcanceRitmo > 0 ? ` (alcance ${a.alcanceRitmo.toFixed(2).replace('.', ',')} s)` : ''));
       if (r.direcao != null) vals.push(`dir ${a.direcao ?? '—'}%`);
       if (r.intervalar != null) vals.push(`int ${a.intervalar ?? '—'}%`);
       if (r.harmonico && a.harmonico) vals.push(resumoHarmonico(a.harmonico));
@@ -2332,11 +2394,13 @@ function atualizarLegenda() {
   }
 }
 
-function setStatus(txt) {
+/** Mensagem no canto superior direito. Volta a "pronto" depois de 2,5 s,
+ *  exceto as de andamento (fixa = true), que ficam até a próxima mensagem. */
+function setStatus(txt, fixa = false) {
   const el = document.getElementById('statusInfo');
   if (el) el.textContent = txt;
   clearTimeout(setStatus._t);
-  setStatus._t = setTimeout(() => { if (el) el.textContent = 'pronto'; }, 2500);
+  if (!fixa) setStatus._t = setTimeout(() => { if (el) el.textContent = 'pronto'; }, 2500);
 }
 
 export function salvarAgora() { salvarAutosave(); }

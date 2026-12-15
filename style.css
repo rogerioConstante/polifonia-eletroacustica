@@ -239,7 +239,10 @@ button.ms.msSolo.ligado, #btnSoloTodas.ligado { background: #c9a227; color: #222
 #dlgFaixa .dlgFaixaBtns { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
 #dlgFaixa .dlgFaixaBtns button { font-size: 11px; }
 
-.faixaCanvas { flex: 1; height: 100%; display: block; background: #fff; cursor: crosshair; }
+/* flex-basis 0 e min-width 0: a largura vem do espaço livre, não da
+   resolução interna do canvas (que é largura × devicePixelRatio e, como
+   mínimo do item flexível, crescia a cada quadro com zoom ≠ 100%). */
+.faixaCanvas { flex: 1 1 0; min-width: 0; width: 0; height: 100%; display: block; background: #fff; cursor: crosshair; }
 
 #listaRelacoes { list-style: none; margin: 6px 0 0; padding: 0; }
 #listaRelacoes li {

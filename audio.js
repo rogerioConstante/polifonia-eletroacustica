@@ -33,6 +33,7 @@ import { autoTimbre, funcaoTimbre, temCurva, valorParametro, limitesParametro } 
 import { aplicarRelacoes } from './relations.js';
 import { gerarAtaques, normalizarDistribuicao } from './ritmo.js';
 import { parseSerie } from './serie.js';
+import { suavizarPesos } from './continuo.js';
 import { versaoArquivo, decodificarArquivo } from './arquivos.js';
 
 /** Cauda depois do fim: tempo para o reverb terminar (maior cauda das
@@ -563,6 +564,9 @@ function sintetizarNota(ctx, dest, ev, t0, t1, timbre) {
     const ts = instantesDeControle(t0, t1);
     const nHs = ts.map(t => Math.max(1, Math.min(32, fN(t))));
     const incls = ts.map(fI);
+    // Suavidade dos harmônicos: até metade da nota (para entrar e sair).
+    const suavS = Math.min(Math.max(0, Math.min(2000, +timbre.suavidadeHarmMs || 0)) / 1000, (t1 - t0) / 2);
+    const rampa = suavS / PASSO_CTRL_S;
     const nMax = Math.ceil(Math.max(...nHs));
     const soma = ctx.createGain();
     soma.gain.value = 1;
@@ -572,7 +576,8 @@ function sintetizarNota(ctx, dest, ev, t0, t1, timbre) {
       o.type = 'sine';
       o.frequency.setValueAtTime(f * h, t0);
       const g = ctx.createGain();
-      const ganho = (i) => pesoHarmonico(h, nHs[i]) / Math.pow(h, incls[i]);
+      const W = suavizarPesos(Float64Array.from(nHs, nH => pesoHarmonico(h, nH)), rampa);
+      const ganho = (i) => W[i] / Math.pow(h, incls[i]);
       g.gain.setValueAtTime(ganho(0), ts[0]);
       for (let i = 1; i < ts.length; i++) g.gain.linearRampToValueAtTime(ganho(i), ts[i]);
       o.connect(g); g.connect(soma);
@@ -684,46 +689,115 @@ function sintetizarGranularAtaque(ctx, dest, ev, t0, t1, timbre) {
 // ------------------------------------------------------------
 const CACHE_CONTINUO_MAX_AMOSTRAS = 120e6;  // ≈ 480 MB
 const cacheContinuo = new Map();            // chave → Promise<resultado>
-let workerContinuo = null;
 let proximoJob = 1;
-const fontesNoWorker = new Map();           // nome|sr → versão do arquivo
-const jobsContinuo = new Map();
 
-function obterWorker() {
-  if (workerContinuo) return workerContinuo;
-  workerContinuo = new Worker(new URL('./continuo.worker.js', import.meta.url),
-                              { type: 'module' });
-  workerContinuo.onmessage = (e) => {
-    const job = jobsContinuo.get(e.data.id);
-    if (!job) return;
-    jobsContinuo.delete(e.data.id);
-    if (e.data.erro) job.rejeitar(new Error(e.data.erro));
-    else job.resolver(e.data);
+// Vários Workers em paralelo (um por núcleo, deixando um para a interface).
+// Cada Worker faz um cálculo por vez; a fila atende primeiro os pedidos do
+// ▶ (prioridade 1) e depois os do pré-cálculo em segundo plano (0).
+const N_WORKERS = Math.max(1, Math.min(4,
+  ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) - 1));
+const workers = [];                         // { w, job, fontes: Map(chave → versão) }
+const filaContinuo = [];                    // jobs à espera
+const jobPorChave = new Map();              // chave → job (na fila ou calculando)
+const fontesDecodificadas = new Map();      // nome|sr → { versao, dados }
+
+function criarWorker() {
+  const item = { w: null, job: null, fontes: new Map() };
+  item.w = new Worker(new URL('./continuo.worker.js', import.meta.url), { type: 'module' });
+  item.w.onmessage = (e) => {
+    const job = item.job;
+    item.job = null;
+    if (job && job.id === e.data.id) {
+      jobPorChave.delete(job.chave);
+      if (e.data.erro) job.rejeitar(new Error(e.data.erro));
+      else job.resolver(e.data);
+    }
+    despachar();
   };
-  workerContinuo.onerror = (e) => {
-    for (const job of jobsContinuo.values()) job.rejeitar(new Error(e.message));
-    jobsContinuo.clear();
-    workerContinuo = null;
-    fontesNoWorker.clear();
+  item.w.onerror = (e) => {
+    const job = item.job;
+    workers.splice(workers.indexOf(item), 1);
+    try { item.w.terminate(); } catch (_) {}
+    if (job) { jobPorChave.delete(job.chave); job.rejeitar(new Error(e.message || 'erro no Worker')); }
+    despachar();
   };
-  return workerContinuo;
+  workers.push(item);
+  return item;
 }
 
-function calcularContinuo(desc, sr) {
+/** Entrega os jobs da fila aos Workers livres, os de maior prioridade antes. */
+function despachar() {
+  while (filaContinuo.length) {
+    let livre = workers.find(x => !x.job);
+    if (!livre && workers.length < N_WORKERS) livre = criarWorker();
+    if (!livre) return;
+    let melhor = 0;
+    for (let k = 1; k < filaContinuo.length; k++) {
+      if (filaContinuo[k].prioridade > filaContinuo[melhor].prioridade) melhor = k;
+    }
+    const job = filaContinuo.splice(melhor, 1)[0];
+    // O arquivo de áudio vai para o Worker uma vez por versão (cópia).
+    const ref = job.desc.fonte;
+    if (ref && livre.fontes.get(ref.chave) !== ref.versao) {
+      const f = fontesDecodificadas.get(ref.chave);
+      if (f) {
+        livre.w.postMessage({ tipo: 'arquivo', chave: ref.chave, dados: f.dados, sr: job.sr });
+        livre.fontes.set(ref.chave, ref.versao);
+      }
+    }
+    livre.job = job;
+    livre.w.postMessage({ id: job.id, desc: job.desc, sr: job.sr });
+  }
+}
+
+// geracao: a passagem do pré-cálculo que pediu o som (os pedidos do ▶
+// têm prioridade 1 e nunca são podados).
+function calcularContinuo(desc, sr, prioridade = 1, geracao = 0) {
   const chave = JSON.stringify([sr, desc]);
   const emCache = cacheContinuo.get(chave);
   if (emCache) {
     cacheContinuo.delete(chave); cacheContinuo.set(chave, emCache);  // recente
+    const job = jobPorChave.get(chave);
+    if (job) {
+      if (prioridade > job.prioridade) job.prioridade = prioridade;  // o ▶ passa na frente
+      job.geracao = Math.max(job.geracao, geracao);                   // ainda é preciso
+    }
     return emCache;
   }
   const promessa = new Promise((resolver, rejeitar) => {
-    const id = proximoJob++;
-    jobsContinuo.set(id, { resolver, rejeitar });
-    obterWorker().postMessage({ id, desc, sr });
+    const job = { id: proximoJob++, chave, desc, sr, prioridade, geracao, resolver, rejeitar };
+    jobPorChave.set(chave, job);
+    filaContinuo.push(job);
   });
   cacheContinuo.set(chave, promessa);
   promessa.then(limitarCacheContinuo, () => cacheContinuo.delete(chave));
+  despachar();
   return promessa;
+}
+
+/** Descarta os cálculos do pré-cálculo que ficaram obsoletos (de uma
+ *  passagem anterior a `geracaoMin` e não pedidos de novo): os da fila e
+ *  também os que estão em andamento (o Worker é encerrado e recriado),
+ *  para não atrasar o ▶ com versões antigas de uma camada editada. */
+function podarPreCalculo(geracaoMin) {
+  const obsoleto = (job) => job && job.prioridade === 0 && job.geracao < geracaoMin;
+  const descartar = (job) => {
+    jobPorChave.delete(job.chave);
+    cacheContinuo.delete(job.chave);
+    job.rejeitar(new Error('cancelado'));
+  };
+  for (let k = filaContinuo.length - 1; k >= 0; k--) {
+    if (obsoleto(filaContinuo[k])) descartar(filaContinuo.splice(k, 1)[0]);
+  }
+  for (const item of [...workers]) {
+    if (!obsoleto(item.job)) continue;
+    const job = item.job;
+    item.job = null;
+    try { item.w.terminate(); } catch (_) {}
+    workers.splice(workers.indexOf(item), 1);
+    descartar(job);
+  }
+  despachar();
 }
 
 async function limitarCacheContinuo() {
@@ -742,21 +816,22 @@ function usaArquivo(timbre) {
   return !!timbre && timbre.tipo === 'granular' && timbre.material === 'arquivo';
 }
 
-/** Garante que o arquivo esteja no Worker e devolve sua referência. */
+/** Decodifica o arquivo (uma vez por versão) e devolve sua referência;
+ *  despachar() o envia a cada Worker que for usá-lo. */
 async function garantirFonte(nome, sampleRate) {
   const versao = await versaoArquivo(nome);
   const chave = `${nome}|${sampleRate}`;
-  if (fontesNoWorker.get(chave) !== versao) {
+  const atual = fontesDecodificadas.get(chave);
+  if (!atual || atual.versao !== versao) {
     const dados = await decodificarArquivo(nome, sampleRate);
-    obterWorker().postMessage({ tipo: 'arquivo', chave, dados, sr: sampleRate }, [dados.buffer]);
-    fontesNoWorker.set(chave, versao);
+    fontesDecodificadas.set(chave, { versao, dados });
   }
   return { chave, versao };
 }
 
 /** Calcula os sons pré-renderizados, inclusive notas com grãos de arquivo.
  *  Guarda o resultado em ev._render. Devolve { omitidos, avisos }. */
-export async function prepararContinuos(eventos, sampleRate, aoProgredir = null) {
+export async function prepararContinuos(eventos, sampleRate, aoProgredir = null, prioridade = 1, geracao = 0) {
   const lista = [];
   for (const evs of eventos.values())
     for (const ev of evs) if (ev._cont || usaArquivo(ev.timbre)) lista.push(ev);
@@ -786,7 +861,7 @@ export async function prepararContinuos(eventos, sampleRate, aoProgredir = null)
         : { modo: 'nota', timbre: ev.timbre, semente: ev.semente,
             t0: ev.t, t1: ev.t + ev.dur, f: ev.f, fonte, auto: ev.auto || null,
             vertices: ev.timbre.transporGrao === false ? ev._vertices : undefined };
-      const r = await calcularContinuo(desc, sampleRate);
+      const r = await calcularContinuo(desc, sampleRate, prioridade, geracao);
       ev._render = r;
       omitidos += r.omitidos || 0;
     }
@@ -1166,13 +1241,19 @@ export const motor = {
   _onFim: null, _onFrame: null, _onStatus: null,
   _tokenPlay: 0, avisos: [],
 
-  async garantirCtx() {
+  /** Cria o contexto de áudio (suspenso até o primeiro ▶). */
+  criarCtx() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
       this.analisador = this.ctx.createAnalyser();
       this.analisador.fftSize = 512;
     }
+    return this.ctx;
+  },
+
+  async garantirCtx() {
+    this.criarCtx();
     if (this.ctx.state === 'suspended') await this.ctx.resume();
   },
 
@@ -1198,9 +1279,13 @@ export const motor = {
     this.eventosPorCamada = eventos;
     this.atingidos = atingidos;
 
-    const { omitidos, avisos } = await prepararContinuos(eventos, this.ctx.sampleRate, (n, total) => {
+    const preparo = prepararContinuos(eventos, this.ctx.sampleRate, (n, total) => {
       if (n < total && this._onStatus) this._onStatus(`calculando sons (${n}/${total})…`);
     });
+    // O que o ▶ precisa já subiu para a prioridade 1: o pré-cálculo que
+    // sobrou (versões antigas) não pode atrasar o início.
+    setTimeout(() => podarPreCalculo(Infinity), 0);
+    const { omitidos, avisos } = await preparo;
     if (token !== this._tokenPlay) return false;  // stop ou novo play durante o cálculo
     this.avisos = omitidos
       ? [...avisos, `${omitidos} parciais fracos omitidos por custo`] : avisos;
@@ -1368,6 +1453,50 @@ export async function tocarSomenteSelecionada() {
   if (typeof window.__rolarParaTempo === 'function') window.__rolarParaTempo(t0, t1);
   return true;
 }
+// ------------------------------------------------------------
+// Pré-cálculo em segundo plano
+// ------------------------------------------------------------
+// Quando o projeto para de mudar, os sons longos (massa, glissando,
+// esculpido, notas com grãos de arquivo) começam a ser calculados com
+// prioridade baixa, os mesmos que o ▶ da composição vai pedir. O ▶ usa o
+// que já estiver pronto e passa à frente do que faltar.
+const PRE_INTERVALO_MS = 500;
+const PRE_ESTAVEL_MS = 700;
+let _pre = { assinatura: null, desde: 0, feita: null, timer: null, geracao: 0 };
+
+export function iniciarPreCalculo() {
+  if (_pre.timer) return;
+  _pre.timer = setInterval(verificarPreCalculo, PRE_INTERVALO_MS);
+  // O contexto de áudio (de onde vem a taxa de amostragem) só pode nascer
+  // num gesto do usuário: o primeiro clique ou tecla na página o cria.
+  const gesto = () => {
+    try { motor.criarCtx(); } catch (_) {}
+    window.removeEventListener('pointerdown', gesto, true);
+    window.removeEventListener('keydown', gesto, true);
+  };
+  window.addEventListener('pointerdown', gesto, true);
+  window.addEventListener('keydown', gesto, true);
+}
+
+function verificarPreCalculo() {
+  const p = estado.projeto;
+  if (!p || motor.tocando) return;
+  let assinatura;
+  try { assinatura = JSON.stringify([p.camadas, p.relacoes, p.duracaoTotal]); } catch (_) { return; }
+  const agora = performance.now();
+  if (assinatura !== _pre.assinatura) { _pre.assinatura = assinatura; _pre.desde = agora; return; }
+  if (assinatura === _pre.feita || agora - _pre.desde < PRE_ESTAVEL_MS) return;
+  if (!motor.ctx) return;   // antes do primeiro gesto do usuário
+  _pre.feita = assinatura;
+  const sr = motor.ctx.sampleRate;
+  const { eventos } = calcularEventos(p, null);
+  const g = ++_pre.geracao;
+  prepararContinuos(eventos, sr, null, 0, g).catch(() => {});
+  // Os pedidos acima já renovaram o que continua valendo; o resto, de
+  // versões anteriores do projeto, é descartado.
+  setTimeout(() => podarPreCalculo(g), 0);
+}
+
 export function valoresAtingidos() { return motor.atingidos || new Map(); }
 export function recalcularAtingidos() {
   const { eventos, atingidos } = calcularEventos(estado.projeto, null);

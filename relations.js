@@ -78,7 +78,10 @@ export function aplicarRelacoes(eventosPorCamada, relacoes, camadasPorId) {
       const ajustes = { oitava: 0, proxima: 0, descartadas: 0 };
       const res = {};
 
-      if (rel.ritmo != null) res.ritmo = aplicarRitmo(depEvs, refEvs, rel.ritmo, rand, camDep, ajustes);
+      if (rel.ritmo != null) {
+        const r = aplicarRitmo(depEvs, refEvs, rel.ritmo, rand, camDep, ajustes);
+        res.ritmo = r.pct; res.alcanceRitmo = r.alcance;
+      }
 
       let ativos = depEvs.filter(e => e._ativo !== false);
       ativos.sort((a, b) => a.t - b.t);
@@ -110,30 +113,102 @@ export function aplicarRelacoes(eventosPorCamada, relacoes, camadasPorId) {
   return atingidos;
 }
 
+// Ritmo: a porcentagem é o único ajuste. Os ataques da dependente são
+// ligados um para um aos ataques da referência, dos pares mais próximos
+// para os mais distantes, até atingir a porcentagem; o alcance (a maior
+// distância percorrida) sai dessa conta. A base dos 100% é o menor dos
+// dois lados: os ataques da dependente ou os da referência que caem no
+// polígono da dependente. Os ataques que não forem ligados ficam onde estão.
+const JANELA_ANTIGA_S = 0.25;   // só para manter a sequência de sorteios
+const COINCIDE_S = 0.005;
+
+/** Pareia todos os tempos do lado menor (A ou B, ordenados) com tempos
+ *  distintos do outro, mantendo a ordem e com a menor soma de distâncias
+ *  (programação dinâmica). Devolve pares [índice em A, índice em B]. */
+function parearEmOrdem(A, B) {
+  const troca = A.length > B.length;
+  const P = troca ? B : A, Q = troca ? A : B;   // P menor, Q maior
+  const n = P.length, m = Q.length;
+  if (!n) return [];
+  if (n * m > 2e7) {
+    // Grande demais: cada um ao mais próximo ainda livre, na ordem.
+    const out = [];
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const limite = m - (n - i);
+      while (j < limite && Math.abs(Q[j + 1] - P[i]) <= Math.abs(Q[j] - P[i])) j++;
+      out.push(troca ? [j, i] : [i, j]);
+      j++;
+    }
+    return out;
+  }
+  // c[i][j]: custo de parear P[0..i] dentro de Q[0..j]; usa[i][j]: P[i]↔Q[j].
+  const usa = new Uint8Array(n * m);
+  let ant = new Float64Array(m), atual = new Float64Array(m);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      if (j < i || j > m - n + i) { atual[j] = Infinity; continue; }
+      const comPar = (i === 0 ? 0 : (j > 0 ? ant[j - 1] : Infinity)) + Math.abs(P[i] - Q[j]);
+      const semPar = j > 0 ? atual[j - 1] : Infinity;
+      if (comPar <= semPar) { atual[j] = comPar; usa[i * m + j] = 1; }
+      else atual[j] = semPar;
+    }
+    [ant, atual] = [atual, ant];
+  }
+  const out = [];
+  for (let i = n - 1, j = m - 1; i >= 0 && j >= 0;) {
+    if (usa[i * m + j]) { out.push(troca ? [j, i] : [i, j]); i--; j--; }
+    else j--;
+  }
+  return out.reverse();
+}
+
 function aplicarRitmo(depEvs, refEvs, alvo, rand, camDep, ajustes) {
-  if (!refEvs.length) return 0;
-  const alvoFrac = alvo / 100;
+  // A versão anterior sorteava um número por ataque com vizinho a até
+  // 0,25 s; os sorteios continuam, para que direção e intervalar (que
+  // usam a mesma sequência) não mudem nos projetos existentes.
+  for (const e of depEvs) if (eventoRefMaisProximo(refEvs, e.t, JANELA_ANTIGA_S)) rand();
+
   const ext = extensao(camDep);
-  if (!ext) return 0;
-  for (const e of depEvs) {
-    const ref = eventoRefMaisProximo(refEvs, e.t, 0.25);
-    if (!ref) continue;
-    if (rand() >= alvoFrac) continue;
-    if (ref.t < ext.t0 - 1e-6 || ref.t > ext.t1 + 1e-6) continue;
-    const faixa = faixaVerticalEm(camDep.vertices, ref.t);
-    if (!faixa) continue;
-    e.t = ref.t;
-    const tMax = ext.t1;
-    if (e.t + e.dur > tMax) e.dur = Math.max(0.02, tMax - e.t);
+  if (!ext || !refEvs.length) return { pct: 0, alcance: 0 };
+  const refs = refEvs
+    .filter(r => r._ativo !== false && r.t >= ext.t0 - 1e-6 && r.t <= ext.t1 + 1e-6 &&
+                 faixaVerticalEm(camDep.vertices, r.t))
+    .map(r => r.t).sort((a, b) => a - b);
+  const deps = depEvs.filter(e => e._ativo !== false);
+  const base = Math.min(deps.length, refs.length);
+  if (!base) return { pct: 0, alcance: 0 };
+  const meta = Math.round(Math.max(0, Math.min(100, alvo)) / 100 * base);
+
+  // Pareamento completo do lado menor com o maior, na ordem do tempo (sem
+  // cruzar ataques), com o menor deslocamento total; depois, os pares que
+  // menos deslocam são aplicados primeiro, até a porcentagem.
+  const ordemD = deps.map((e, i) => i).sort((a, b) => deps[a].t - deps[b].t);
+  const tD = ordemD.map(i => deps[i].t);
+  const pares = parearEmOrdem(tD, refs)
+    .map(([a, k]) => [Math.abs(tD[a] - refs[k]), ordemD[a], k])
+    .sort((x, y) => x[0] - y[0] || x[2] - y[2]);
+  const ligacoes = pares.slice(0, meta).map(([, i, k]) => [i, k]);
+
+  let alcance = 0;
+  for (const [i, k] of ligacoes) {
+    const e = deps[i];
+    alcance = Math.max(alcance, Math.abs(e.t - refs[k]));
+    if (Math.abs(e.t - refs[k]) < 1e-9) continue;
+    e.t = refs[k];
+    if (e.t + e.dur > ext.t1) e.dur = Math.max(0.02, ext.t1 - e.t);
     try { fixarEvento(e, camDep, ajustes); } catch (_) { e._ativo = false; ajustes.descartadas++; }
   }
+
+  // Atingido: ataques da referência com um ataque da dependente em cima.
+  const tempos = depEvs.filter(e => e._ativo !== false).map(e => e.t).sort((a, b) => a - b);
   let acertos = 0;
-  for (const e of depEvs) {
-    if (e._ativo === false) continue;
-    if (refEvs.some(r => Math.abs(r.t - e.t) < 0.005)) acertos++;
+  for (const r of refs) {
+    let lo = 0, hi = tempos.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (tempos[m] < r - COINCIDE_S) lo = m + 1; else hi = m; }
+    if (lo < tempos.length && Math.abs(tempos[lo] - r) < COINCIDE_S) acertos++;
   }
-  const total = depEvs.filter(e => e._ativo !== false).length;
-  return total ? Math.round((acertos / total) * 100) : 0;
+  return { pct: Math.round(Math.min(1, acertos / base) * 100), alcance };
 }
 
 function aplicarDirecao(ativos, refEvs, alvo, rand, camDep, ajustes) {

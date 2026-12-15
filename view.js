@@ -316,6 +316,18 @@ function texturaRuido(cor) {
   return t;
 }
 
+/** Envelope (pares u, g) no instante u, por interpolação linear. */
+function envelopeEm(P, u) {
+  if (u <= P[0]) return P[1];
+  for (let k = 2; k < P.length; k += 2) {
+    if (u <= P[k]) {
+      const u0 = P[k - 2], g0 = P[k - 1];
+      return P[k] > u0 ? g0 + (P[k + 1] - g0) * (u - u0) / (P[k] - u0) : P[k + 1];
+    }
+  }
+  return P[P.length - 1];
+}
+
 function desenharAnatomia(cam, pts, cor, muda) {
   const an = anatomias().get(cam.id);
   if (!an) return;
@@ -344,6 +356,32 @@ function desenharAnatomia(cam, pts, cor, muda) {
   juntar(an.linhas, linhas);
   const tracos = Array.from({ length: NIVEIS }, () => null);
   juntar(an.tracos, tracos);
+  // Nota: silhuetas com o envelope (espessura = envelope × fator do parcial).
+  const silh = Array.from({ length: NIVEIS }, () => null);
+  if (an.silhuetas) {
+    const hBase = Math.max(2.5, Math.min(9, zy / 12 * 0.9));
+    const S = an.silhuetas, E = an.envelopes;
+    const us = [], gs = [];
+    for (let i = 0; i < S.length; i += 7) {
+      const xa = X(S[i]), xb = X(S[i + 2]), ya = Y(S[i + 1]), yb = Y(S[i + 3]);
+      if (fora(xa, xb, ya, yb)) continue;
+      const n = nivelDe(S[i + 4]);
+      const h = Math.max(hBase * (0.35 + 0.65 * (n + 1) / NIVEIS), S[i + 5] * zy);
+      const env = E[S[i + 6]], P = env.pts;
+      const ua = (S[i] - env.t0) / env.dur, ub = (S[i + 2] - env.t0) / env.dur;
+      us.length = 0; gs.length = 0;
+      us.push(ua); gs.push(envelopeEm(P, ua));
+      for (let k = 0; k < P.length; k += 2) if (P[k] > ua && P[k] < ub) { us.push(P[k]); gs.push(P[k + 1]); }
+      us.push(ub); gs.push(envelopeEm(P, ub));
+      const p = silh[n] || (silh[n] = new Path2D());
+      const yEm = (u) => ya + (yb - ya) * (ub > ua ? (u - ua) / (ub - ua) : 0);
+      const xEm = (u) => X(env.t0 + u * env.dur);
+      p.moveTo(xEm(us[0]), yEm(us[0]) - h * gs[0]);
+      for (let k = 1; k < us.length; k++) p.lineTo(xEm(us[k]), yEm(us[k]) - h * gs[k]);
+      for (let k = us.length - 1; k >= 0; k--) p.lineTo(xEm(us[k]), yEm(us[k]) + h * gs[k]);
+      p.closePath();
+    }
+  }
   let pontos = null;
   for (let i = 0; i < an.pontos.length; i += 3) {
     const x = X(an.pontos[i]), y = Y(an.pontos[i + 1]);
@@ -359,6 +397,11 @@ function desenharAnatomia(cam, pts, cor, muda) {
       ctx.lineWidth = larguraDoNivel(n);
       ctx.strokeStyle = corComAlfa(cor, alfaDoNivel(n) * fator * kTipo);
       ctx.stroke(linhas[n]);
+    }
+    for (let n = 0; n < NIVEIS; n++) {
+      if (!silh[n]) continue;
+      ctx.fillStyle = corComAlfa(cor, alfaDoNivel(n) * fator);
+      ctx.fill(silh[n]);
     }
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1.5;
@@ -387,7 +430,7 @@ function desenharAnatomia(cam, pts, cor, muda) {
   pintar(fMuda);
   ctx.restore();
   // Harmônicos da nota e do glissando soam acima do polígono: mais leves.
-  if (an.recorte === 'livre') {
+  if (an.recorte === 'livre' && estado.parciaisFora !== false) {
     const foraPoli = new Path2D();
     foraPoli.rect(CALHA_PX, 0, W - CALHA_PX, H);
     foraPoli.addPath(poli);
