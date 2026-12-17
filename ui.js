@@ -2155,7 +2155,7 @@ function atualizarListaRelacoes() {
     head.innerHTML = `<span class="tag">ref</span> ${refNome} → ${depsNomes || '(nenhuma)'}`;
     li.appendChild(head);
 
-    const campos = [['ritmo','Ritmo'],['direcao','Direção'],['intervalar','Intervalar']];
+    const campos = [['ritmo','Ritmo'],['direcao','Direção'],['intervalar','Int. melódico']];
     for (const [campo, rotulo] of campos) {
       const linha = document.createElement('div'); linha.className = 'relacaoLinha';
       const lbl = document.createElement('span'); lbl.className = 'relacaoRotulo'; lbl.textContent = rotulo;
@@ -2181,6 +2181,7 @@ function atualizarListaRelacoes() {
       li.appendChild(linha);
     }
 
+    montarLinhaCorrespondencia(li, r);
     montarLinhaHarmonica(li, r);
 
     const linhaAting = document.createElement('div');
@@ -2192,8 +2193,7 @@ function atualizarListaRelacoes() {
       const vals = [];
       if (r.ritmo != null) vals.push(`ritmo ${a.ritmo ?? '—'}%` +
         (a.alcanceRitmo > 0 ? ` (alcance ${a.alcanceRitmo.toFixed(2).replace('.', ',')} s)` : ''));
-      if (r.direcao != null) vals.push(`dir ${a.direcao ?? '—'}%`);
-      if (r.intervalar != null) vals.push(`int ${a.intervalar ?? '—'}%`);
+      if (r.direcao != null || r.intervalar != null) vals.push(...resumoMelodico(r, a.melodico));
       if (r.harmonico && a.harmonico) vals.push(resumoHarmonico(a.harmonico));
       if (a.ajustes) {
         const { oitava, proxima, descartadas } = a.ajustes;
@@ -2219,6 +2219,43 @@ function atualizarListaRelacoes() {
     li.appendChild(btRem);
     ul.appendChild(li);
   }
+}
+
+// -------- Direção e intervalo melódico --------
+const NOMES_CORRESPONDENCIA = {
+  coincidentes: 'por ataques coincidentes', temporal: 'temporal', ordinal: 'ordinal',
+};
+function resumoMelodico(r, m) {
+  if (!m) return [];   // ainda não calculado
+  if (!m.total) return ['direção/int. melódico: nenhum movimento correspondente'];
+  const fracao = (n) => `${Math.round(n / m.total * 100)}% (${n} de ${m.total})`;
+  const out = [];
+  if (r.direcao != null) out.push(`direção ${fracao(m.direcao)}`);
+  if (r.intervalar != null) out.push(`int. melódico ${fracao(m.intervalo)}`);
+  if (m.alcance > 0) out.push(`alcance ${+m.alcance.toFixed(1)} st`.replace('.', ','));
+  out.push(`comparação ${NOMES_CORRESPONDENCIA[m.modo]}`);
+  return out;
+}
+
+function montarLinhaCorrespondencia(li, r) {
+  if (r.direcao == null && r.intervalar == null) return;
+  const linha = document.createElement('div'); linha.className = 'relacaoLinha';
+  const lbl = document.createElement('span'); lbl.className = 'relacaoRotulo'; lbl.textContent = 'Comparar';
+  linha.appendChild(lbl);
+  const sel = document.createElement('select'); sel.className = 'harmModo';
+  for (const [v, txt] of [['auto', 'Automático'], ['ordinal', 'Ordinal (1º com 1º…)']]) {
+    const o = document.createElement('option'); o.value = v; o.textContent = txt; sel.appendChild(o);
+  }
+  sel.value = r.correspondencia === 'ordinal' ? 'ordinal' : 'auto';
+  sel.title = 'Qual movimento da referência vale para cada movimento da dependente (Direção e Int. melódico). '
+    + 'Automático: entre ataques coincidentes, se houver Ritmo; senão, o movimento da referência no mesmo trecho de tempo. '
+    + 'Ordinal: o 1º com o 1º, o 2º com o 2º… (imitação defasada, como num cânone)';
+  sel.onchange = () => {
+    pushUndo(); r.correspondencia = sel.value;
+    recalcularAtingidos(); atualizarListaRelacoes();
+  };
+  linha.appendChild(sel);
+  li.appendChild(linha);
 }
 
 // -------- Relação harmônica (Nota ↔ Nota) --------
@@ -2252,7 +2289,7 @@ function montarLinhaHarmonica(li, r) {
   const h = r.harmonico;
 
   const linha = document.createElement('div'); linha.className = 'relacaoLinha';
-  const lbl = document.createElement('span'); lbl.className = 'relacaoRotulo'; lbl.textContent = 'Harmônico';
+  const lbl = document.createElement('span'); lbl.className = 'relacaoRotulo'; lbl.textContent = 'Int. Harmônico';
   linha.appendChild(lbl);
   const inp = document.createElement('input');
   inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 1;

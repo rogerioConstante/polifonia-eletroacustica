@@ -255,7 +255,7 @@ button.ms.msSolo.ligado, #btnSoloTodas.ligado { background: #c9a227; color: #222
   border-radius: 3px; padding: 0 5px; margin-right: 4px; font-size: 10px;
 }
 .relacaoLinha { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.relacaoRotulo { width: 62px; min-width: 62px; color: #9a9a9a; font-size: 10px; text-transform: uppercase; }
+.relacaoRotulo { width: 86px; min-width: 86px; color: #9a9a9a; font-size: 10px; text-transform: uppercase; }
 .relacaoRange { flex: 1; min-width: 40px; }
 .relacaoValor { width: 46px; min-width: 46px; text-align: right; color: #ddd; font-variant-numeric: tabular-nums; }
 .relacaoToggle {

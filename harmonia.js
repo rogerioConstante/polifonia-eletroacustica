@@ -523,7 +523,7 @@ export function resumoHarmonico(h) {
   const partes = [];
   const rotulo = { livre: 'desejáveis', simultaneos: 'simult. desejáveis',
                    tratadas: 'ok', consonantes: 'consonantes' }[h.modo] || 'ok';
-  partes.push(`harm ${h.pct}% ${rotulo}`);
+  partes.push(`int. harmônico ${h.pct}% ${rotulo}`);
   const siglas = Object.fromEntries(TRATAMENTOS_HARMONICOS.map(t => [t.id, t.sigla]));
   const tr = Object.entries(h.tratadas || {}).map(([id, n]) => `${n} ${siglas[id] || id}`);
   if (tr.length) partes.push('tratadas: ' + tr.join(', ') + (h.tratadasRef ? ` (${h.tratadasRef} pela ref.)` : ''));

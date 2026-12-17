@@ -273,6 +273,7 @@ export function criarRelacao(camadaReferencia, camadasDependentes) {
     ritmo: null,
     direcao: null,
     intervalar: null,
+    correspondencia: 'auto',  // movimentos comparados: 'auto' | 'ordinal' (melodia.js)
     harmonico: null,   // null = inativa; objeto = ver harmonicoPadrao()
     parametros: { compararPorClasse: false, maxTentativas: 8 },
   };
