@@ -200,7 +200,7 @@ export function extensaoTemporal(cam) {
 // ------------------------------------------------------------
 
 /** Modos da relação harmônica. */
-export const MODOS_HARMONICO = ['livre', 'simultaneos', 'tratadas', 'consonantes'];
+export const MODOS_HARMONICO = ['simultaneos', 'tratadas', 'consonantes'];
 
 /** Classes desejáveis padrão: as consonâncias do "Tratamentos de Dissonância". */
 export const DESEJAVEIS_PADRAO = [0, 3, 4, 7, 8, 9];
@@ -233,8 +233,8 @@ export function harmonicoPadrao() {
   const tratamentos = {};
   for (const t of TRATAMENTOS_HARMONICOS) tratamentos[t.id] = true;
   return {
-    modo: 'livre',
-    rigor: 100,                       // % das violações que são corrigidas
+    modo: 'simultaneos',
+    rigor: 100,                       // meta: % das sonoridades que cumprem o modo
     desejaveis: DESEJAVEIS_PADRAO.slice(),
     toleranciaCents: 20,              // arredondamento microtonal
     toleranciaAtaqueMs: 5,            // ataques "simultâneos"
@@ -250,9 +250,12 @@ export function normalizarHarmonico(h) {
   if (!h || typeof h !== 'object') return null;
   const base = harmonicoPadrao();
   const out = { ...base, ...h };
-  if (!MODOS_HARMONICO.includes(out.modo)) out.modo = 'livre';
   out.rigor = Math.max(0, Math.min(100, Math.round(+out.rigor)));
   if (!Number.isFinite(out.rigor)) out.rigor = 100;
+  // O antigo modo Livre (só estatística) equivale a "tudo consonante" com
+  // meta 0: nada muda e a estatística continua aparecendo.
+  if (out.modo === 'livre') { out.modo = 'consonantes'; out.rigor = 0; }
+  if (!MODOS_HARMONICO.includes(out.modo)) out.modo = 'simultaneos';
   out.desejaveis = Array.isArray(h.desejaveis)
     ? [...new Set(h.desejaveis.map(x => ((Math.round(+x) % 12) + 12) % 12))].sort((a, b) => a - b)
     : base.desejaveis;

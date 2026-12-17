@@ -17,20 +17,24 @@
 // reduzidos à classe (0–11).
 //
 // Modos:
-//   'livre'       — só estatística
 //   'simultaneos' — segmentos 'S' devem ser desejáveis
 //   'tratadas'    — todo segmento não desejável deve ter tratamento
 //   'consonantes' — todo segmento deve ser desejável
 //
 // Restrições extras (qualquer modo): 5ªs/8ªs paralelas, ocultas e
-// cruzamento de vozes.
+// cruzamento de vozes — proibições rígidas, evitadas sempre que possível.
+//
+// As alturas não são corrigidas aqui: modeloHarmonico() expõe as regras
+// para a otimização conjunta das alturas (melodia.js), que escolhe a linha
+// inteira da dependente com as metas de Direção, Int. melódico e
+// Int. Harmônico (rigor = fração das sonoridades que cumprem o modo).
 //
 // Regras de grau, terça, salto e dos tratamentos seguem o programa
 // "Tratamentos de Dissonância" (isStep, isThird, isLeapPermitido,
 // hasParalelas, hasOcultas, analisar*).
 // ============================================================
 
-import { hzParaMidi, midiParaHz, intervalosVerticaisEm } from './audio.js';
+import { hzParaMidi } from './audio.js';
 import { TRATAMENTOS_HARMONICOS } from './model.js';
 
 const EPS = 1e-4;
@@ -221,6 +225,7 @@ function criarContexto(dep, ref, cfg, camDep, camRef) {
   let soma = 0;
   for (const s of ctx.sons) soma += Math.sign(mDep(ctx, s.di) - mRef(ctx, s.ri));
   ctx.lado = soma >= 0 ? 1 : -1;
+  ctx.alt = null;   // alturas em teste (MIDI); null = as dos eventos
   ctx.linhaDep = {
     n: dep.length, classes: ctx.classesDep,
     m: (i) => mDep(ctx, i), cons: (i) => consDep(ctx, i),
@@ -232,7 +237,7 @@ function criarContexto(dep, ref, cfg, camDep, camRef) {
   return ctx;
 }
 
-const mDep = (ctx, i) => hzParaMidi(ctx.dep[i].f);
+const mDep = (ctx, i) => ctx.alt ? ctx.alt[i] : hzParaMidi(ctx.dep[i].f);
 const mRef = (ctx, i) => hzParaMidi(ctx.ref[i].f);
 
 /** Intervalo do segmento em semitons (0..), ou null se indefinido (microtom). */
@@ -308,7 +313,6 @@ function tratamentoDe(ctx, s) {
 /** O segmento viola o modo? */
 function violaModo(ctx, s) {
   const modo = ctx.cfg.modo;
-  if (modo === 'livre') return false;
   if (desejavel(ctx, s)) return false;
   if (modo === 'simultaneos') return s.tipo === 'S';
   if (modo === 'consonantes') return true;
@@ -382,101 +386,82 @@ function problemas(ctx, di) {
 }
 
 // ------------------------------------------------------------
-// Correção
-// ------------------------------------------------------------
-/** Alturas candidatas (MIDI) dentro do polígono e da quantização, da mais próxima à mais distante. */
-function candidatos(ctx, di) {
-  const e = ctx.dep[di];
-  const m0 = hzParaMidi(e.f);
-  const faixas = intervalosVerticaisEm(ctx.camDep.vertices, e.t)
-    .map(([a, b]) => [hzParaMidi(a) - 1e-6, hzParaMidi(b) + 1e-6]);
-  if (!faixas.length) return [];
-  const quant = ctx.camDep.quantizacaoAltura || { modo: 'livre' };
-  const inteiro = quant.modo === 'semitons' || quant.modo === 'conjunto';
-  const classes = classesDe(quant);
-  const bases = [m0];
-  for (const s of ctx.ov[di]) bases.push(mRef(ctx, s.ri));
-  const vistos = new Set();
-  const out = [];
-  for (const b of bases) {
-    for (let k = -24; k <= 24; k++) {
-      let m = b + k;
-      if (inteiro) m = Math.round(m);
-      if (classes && !classes.includes(pc(m))) continue;
-      if (!faixas.some(([lo, hi]) => m >= lo && m <= hi)) continue;
-      if (Math.abs(m - m0) < 0.005) continue;
-      const chave = Math.round(m * 100);
-      if (vistos.has(chave)) continue;
-      vistos.add(chave);
-      out.push(m);
-    }
-  }
-  out.sort((a, b) => Math.abs(a - m0) - Math.abs(b - m0));
-  return out;
-}
-
-function vizinhos(ctx, di) {
-  const out = [];
-  for (let k = di - 4; k <= di + 4; k++) if (k !== di && k >= 0 && k < ctx.dep.length) out.push(k);
-  return out;
-}
-const somaProblemas = (ctx, idx) => idx.reduce((acc, k) => acc + problemas(ctx, k), 0);
-
-/**
- * Tenta mudar a altura da nota `alvo` para que a nota `di` fique sem
- * problemas, sem aumentar os problemas das vizinhas.
- */
-function tentarAltura(ctx, di, alvo) {
-  const e = ctx.dep[alvo];
-  const fOrig = e.f;
-  const viz = vizinhos(ctx, alvo).filter(k => k !== di);
-  const antes = somaProblemas(ctx, viz) + (alvo !== di ? problemas(ctx, alvo) : 0);
-  const indesAntes = nIndesejaveis(ctx, alvo);
-  const lista = candidatos(ctx, alvo);
-  // 1ª passada: sem criar intervalos indesejáveis novos na nota alterada;
-  // 2ª passada: qualquer candidata que resolva.
-  for (const exigirDesejaveis of [true, false]) {
-    for (const m of lista) {
-      e.f = midiParaHz(m);
-      if (problemas(ctx, di) !== 0) continue;
-      if (exigirDesejaveis && nIndesejaveis(ctx, alvo) > indesAntes) continue;
-      const depois = somaProblemas(ctx, viz) + (alvo !== di ? problemas(ctx, alvo) : 0);
-      if (depois <= antes) return true;
-    }
-  }
-  e.f = fOrig;
-  return false;
-}
-
-// ------------------------------------------------------------
-// Entrada principal
+// Modelo para a otimização das alturas (melodia.js)
 // ------------------------------------------------------------
 /**
- * Aplica a relação harmônica sobre os eventos ativos da dependente
- * (ordenados por tempo). Altera e.f no lugar. Retorna as estatísticas.
+ * As regras vistas nota a nota, para alturas em teste. A referência é
+ * fixa: as violações de uma nota dependem da altura dela e das vizinhas
+ * (tratamentos e restrições). O otimizador fixa uma linha de base
+ * (definirBase) e testa alturas em volta de cada nota (testar).
  */
-export function aplicarHarmonico(depEvs, refEvs, cfg, rand, camDep, camRef) {
+export function modeloHarmonico(depEvs, refEvs, cfg, camDep, camRef) {
   if (!cfg || !depEvs.length || !refEvs.length) return null;
   const ref = refEvs.filter(e => e._ativo !== false).slice().sort((a, b) => a.t - b.t);
   const ctx = criarContexto(depEvs, ref, cfg, camDep, camRef);
-  const rigor = Math.max(0, Math.min(100, cfg.rigor ?? 100)) / 100;
-
-  let corrigidas = 0, mantidas = 0;
-  for (let di = 0; di < depEvs.length; di++) {
-    if (problemas(ctx, di) === 0) continue;
-    if (rand() >= rigor) continue;           // fora do rigor: fica como está
-    // 1) altura da própria nota
-    if (tentarAltura(ctx, di, di)) { corrigidas++; continue; }
-    // 2) modo 3: ajustar a nota seguinte para completar um tratamento
-    if (cfg.modo === 'tratadas' && di + 1 < depEvs.length && tentarAltura(ctx, di, di + 1)) {
-      corrigidas++; continue;
+  const n = depEvs.length;
+  const base = Float64Array.from(depEvs, e => hzParaMidi(e.f));
+  ctx.alt = Float64Array.from(base);
+  // Pares de sonoridades consecutivas (para paralelas/ocultas), pela nota de chegada.
+  const pares = Array.from({ length: n }, () => []);
+  if (cfg.paralelas || cfg.ocultas) {
+    for (let k = 0; k < ctx.sons.length; k++) {
+      const a = ctx.ant[k];
+      if (a < 0) continue;
+      const sa = ctx.sons[a], sb = ctx.sons[k];
+      if (sa.di !== sb.di) pares[sb.di].push([sa, sb]);
     }
-    mantidas++;                               // impossível: mantém e reporta
   }
-  return estatisticas(ctx, corrigidas, mantidas);
+  // Pares entre notas não vizinhas (uma nota sem sonoridade no meio):
+  // a nota de partida é vista pela linha de base.
+  const paresDistantes = pares.some((ps, j) => ps.some(([sa]) => sa.di < j - 1));
+  const restaurar = (...idx) => { for (const i of idx) if (i >= 0 && i < n) ctx.alt[i] = base[i]; };
+  return {
+    n,
+    temSons: (j) => ctx.ov[j].length > 0,
+    /** As sonoridades desta nota dependem das vizinhas? (só no modo 3) */
+    dependeDeVizinhas: cfg.modo === 'tratadas',
+    /** Alguma regra olha além da nota vizinha (precisa de nova passada)? */
+    olhaLonge: cfg.modo === 'tratadas' || paresDistantes,
+    /** Alturas de referência que soam com a nota j (para candidatas). */
+    alturasRef: (j) => ctx.ov[j].map(s => mRef(ctx, s.ri)),
+    definirBase(linha) { base.set(linha); ctx.alt.set(linha); },
+    /** Testa a nota j na altura m, com j−1 = a e j+1 = c (undefined = base). */
+    testar(j, m, a, c) {
+      if (a !== undefined && j > 0) ctx.alt[j - 1] = a;
+      if (c !== undefined && j + 1 < n) ctx.alt[j + 1] = c;
+      ctx.alt[j] = m;
+      let modo = 0, rigidas = 0;
+      for (const s of ctx.ov[j]) {
+        if (violaModo(ctx, s)) modo++;
+        if (cfg.cruzamento && cruzado(ctx, s)) rigidas++;
+      }
+      restaurar(j - 1, j, j + 1);
+      return { modo, rigidas };
+    },
+    /** Paralelas/ocultas chegando à nota j, com j−1 = a. */
+    rigidasPar(j, m, a) {
+      if (!pares[j].length) return 0;
+      if (a !== undefined && j > 0) ctx.alt[j - 1] = a;
+      ctx.alt[j] = m;
+      let r = 0;
+      for (const [sa, sb] of pares[j]) {
+        if (cfg.paralelas && paralela(ctx, sa, sb)) r++;
+        if (cfg.ocultas && oculta(ctx, sa, sb)) r++;
+      }
+      restaurar(j - 1, j);
+      return r;
+    },
+    /** Estatísticas exatas de uma linha (todas as regras). */
+    medir(linha) {
+      ctx.alt.set(linha);
+      const est = estatisticas(ctx);
+      ctx.alt.set(base);
+      return est;
+    },
+  };
 }
 
-function estatisticas(ctx, corrigidas, mantidas) {
+function estatisticas(ctx) {
   const cfg = ctx.cfg;
   const tratadas = {};
   let total = 0, ok = 0, indefinidos = 0, tratadasRef = 0, cruzamentos = 0;
@@ -510,10 +495,9 @@ function estatisticas(ctx, corrigidas, mantidas) {
     modo: cfg.modo,
     total, ok,
     pct: total ? Math.round((ok / total) * 100) : 100,
-    naoResolvidas: cfg.modo === 'livre' ? 0 : total - ok,
+    naoResolvidas: total - ok,
     tratadas, tratadasRef,
     indefinidos, paralelas, ocultas, cruzamentos,
-    corrigidas, mantidas,
   };
 }
 
@@ -521,17 +505,15 @@ function estatisticas(ctx, corrigidas, mantidas) {
 export function resumoHarmonico(h) {
   if (!h) return '';
   const partes = [];
-  const rotulo = { livre: 'desejáveis', simultaneos: 'simult. desejáveis',
+  const rotulo = { simultaneos: 'simult. desejáveis',
                    tratadas: 'ok', consonantes: 'consonantes' }[h.modo] || 'ok';
-  partes.push(`int. harmônico ${h.pct}% ${rotulo}`);
+  partes.push(`int. harmônico ${h.pct}% ${rotulo} (${h.ok} de ${h.total})`);
   const siglas = Object.fromEntries(TRATAMENTOS_HARMONICOS.map(t => [t.id, t.sigla]));
   const tr = Object.entries(h.tratadas || {}).map(([id, n]) => `${n} ${siglas[id] || id}`);
   if (tr.length) partes.push('tratadas: ' + tr.join(', ') + (h.tratadasRef ? ` (${h.tratadasRef} pela ref.)` : ''));
-  if (h.naoResolvidas) partes.push(`${h.naoResolvidas} não resolvida(s)`);
   if (h.paralelas) partes.push(`${h.paralelas} paralela(s)`);
   if (h.ocultas) partes.push(`${h.ocultas} oculta(s)`);
   if (h.cruzamentos) partes.push(`${h.cruzamentos} cruzamento(s)`);
   if (h.indefinidos) partes.push(`${h.indefinidos} indefinido(s) >±tol.`);
-  if (h.corrigidas) partes.push(`${h.corrigidas} corrigida(s)`);
   return partes.join(' · ');
 }

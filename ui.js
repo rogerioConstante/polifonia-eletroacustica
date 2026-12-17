@@ -2262,10 +2262,9 @@ function montarLinhaCorrespondencia(li, r) {
 const NOMES_CLASSES = ['U/8ª', '2ªm', '2ªM', '3ªm', '3ªM', '4ªJ',
                        'Trít.', '5ªJ', '6ªm', '6ªM', '7ªm', '7ªM'];
 const ROTULOS_MODO = {
-  livre: '1 · Livre',
-  simultaneos: '2 · Simultâneos desejáveis',
-  tratadas: '3 · Dissonâncias tratadas',
-  consonantes: '4 · Tudo consonante',
+  simultaneos: '1 · Simultâneos desejáveis',
+  tratadas: '2 · Dissonâncias tratadas',
+  consonantes: '3 · Tudo consonante',
 };
 
 function relacaoHarmonicaPossivel(r) {
@@ -2294,7 +2293,7 @@ function montarLinhaHarmonica(li, r) {
   const inp = document.createElement('input');
   inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 1;
   inp.value = h ? h.rigor : 0; inp.className = 'relacaoRange';
-  inp.title = 'Rigor: % das violações que são corrigidas';
+  inp.title = 'Meta: % das sonoridades que cumprem o modo (as alturas da dependente são escolhidas junto com Direção e Int. melódico; em conflito, o Int. Harmônico tem prioridade)';
   inp.disabled = !h;
   linha.appendChild(inp);
   const valTxt = document.createElement('span'); valTxt.className = 'relacaoValor';

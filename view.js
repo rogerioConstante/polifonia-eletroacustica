@@ -800,8 +800,8 @@ export function desenharRelacoes() {
       if (r.direcao != null)    ativos.push('D' + r.direcao);
       if (r.intervalar != null) ativos.push('I' + r.intervalar);
       if (r.harmonico) {
-        const nModo = { livre: 1, simultaneos: 2, tratadas: 3, consonantes: 4 }[r.harmonico.modo] || 1;
-        ativos.push('H' + nModo + (nModo > 1 ? '·' + r.harmonico.rigor : ''));
+        const nModo = { simultaneos: 1, tratadas: 2, consonantes: 3 }[r.harmonico.modo] || 1;
+        ativos.push('H' + nModo + '·' + r.harmonico.rigor);
       }
       if (ativos.length) {
         const txt = ativos.join(' ');

@@ -482,13 +482,13 @@
   <tr><td><strong>Int. melódico</strong></td><td>Faz os intervalos melódicos da dependente reproduzirem os da referência, em semitons. Sozinho, não leva em conta o sentido (uma 3ª maior ascendente confere com uma descendente); com a Direção ligada, os dois são ajustados juntos. A porcentagem é a fração dos intervalos que conferem.</td></tr>
   <tr><td><strong>Int. Harmônico</strong></td><td>Controla os intervalos verticais entre as duas camadas (seção 12).</td></tr>
 </table>
-<p>No Ritmo, na Direção e no Int. melódico, a porcentagem é uma <strong>meta</strong>. Na Direção e no Int. melódico, o programa examina a linha inteira e escolhe as alturas que atingem a meta com o menor deslocamento total, sempre dentro do polígono e da quantização da camada. Se a linha já passa da meta, nada muda. Se a meta for impossível (polígono estreito, escala sem os intervalos da referência), fica o melhor resultado encontrado. No Int. Harmônico, a porcentagem é o rigor (seção 12).</p>
+<p>Em todos os aspectos, a porcentagem é uma <strong>meta</strong>. Direção, Int. melódico e Int. Harmônico são calculados <strong>juntos</strong>: o programa examina a linha inteira da dependente e escolhe as alturas que atingem as metas com o menor deslocamento total, sempre dentro do polígono e da quantização da camada. Se a linha já passa das metas, nada muda. Se as metas não couberem juntas, o <strong>Int. Harmônico tem prioridade</strong>; se uma meta for impossível (polígono estreito, escala sem os intervalos da referência), fica o melhor resultado encontrado.</p>
 <p>A linha <strong>Comparar</strong>, que aparece com a Direção ou o Int. melódico ligados, define qual movimento da referência corresponde a cada movimento da dependente:</p>
 <ul>
   <li><strong>Automático:</strong> com o Ritmo ligado, compara as notas vizinhas que coincidem com ataques da referência (nota contra nota). Sem o Ritmo, ou se não houver notas vizinhas coincidentes, a comparação é <em>temporal</em>: vale o movimento que a referência faz entre os instantes das duas notas;</li>
   <li><strong>Ordinal:</strong> o 1º movimento com o 1º, o 2º com o 2º, e assim por diante, mesmo que as camadas não se sobreponham no tempo. Serve para a imitação defasada, como num cânone.</li>
 </ul>
-<p>Só contam para os 100% os movimentos que têm correspondente na referência; o painel mostra quantos são (por exemplo, <em>direção 75% (9 de 12)</em>) e o <em>alcance</em>, a maior mudança de altura feita, em semitons (st). O Int. Harmônico age por último e pode desfazer parte do resultado; o valor mostrado já considera isso.</p>
+<p>Só contam para os 100% os movimentos que têm correspondente na referência; o painel mostra quantos são (por exemplo, <em>direção 75% (9 de 12)</em>) e o <em>alcance</em>, a maior mudança de altura feita, em semitons (st).</p>
 <p>Abaixo de cada relação aparece o valor <strong>atingido</strong> e os ajustes feitos:</p>
 <ul>
   <li>notas transpostas por oitava;</li>
@@ -500,18 +500,18 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="harmonica">12. Int. Harmônico (relação harmônica)</h2>
 
-<figure class="lateral"><img src="manual-img/relacoes.png" alt="Relação Melodia → Contraponto: ritmo 60%, direção 40%, int. melódico 50% e int. harmônico no modo 3, com os detalhes abertos."><figcaption>Relação Melodia → Contraponto: ritmo 60%, direção 40%, int. melódico 50% e int. harmônico no modo 3, com os detalhes abertos.</figcaption></figure>
+<figure class="lateral"><img src="manual-img/relacoes.png" alt="Relação Melodia → Contraponto: ritmo 60%, direção 40%, int. melódico 50% e int. harmônico no modo 2, com os detalhes abertos."><figcaption>Relação Melodia → Contraponto: ritmo 60%, direção 40%, int. melódico 50% e int. harmônico no modo 2, com os detalhes abertos.</figcaption></figure>
 
-<p>A relação harmônica está disponível entre camadas do tipo <strong>Nota</strong>. Ela segue as regras do programa <a href="https://rogerioconstante.github.io/tratamentos-de-dissonancia/">Tratamentos de Dissonância</a>. O <strong>rigor (%)</strong> é a proporção das violações que são corrigidas.</p>
+<p>A relação harmônica está disponível entre camadas do tipo <strong>Nota</strong>. Ela segue as regras do programa <a href="https://rogerioconstante.github.io/tratamentos-de-dissonancia/">Tratamentos de Dissonância</a>. A porcentagem (<strong>rigor</strong>) é a meta: a fração das <em>sonoridades</em> (cada par de notas, uma de cada camada, que soam juntas) que cumprem o modo. O painel mostra quantas cumprem, do total avaliado: por exemplo, <em>int. harmônico 90% ok (18 de 20)</em>. As alturas são escolhidas junto com a Direção e o Int. melódico (seção 11).</p>
 
 <h3>12.1 Modos</h3>
 <table class="ao-lado">
   <tr><th>Modo</th><th>Regra</th></tr>
-  <tr><td><strong>1 · Livre</strong></td><td>Não corrige nada; só mostra a estatística dos intervalos.</td></tr>
-  <tr><td><strong>2 · Simultâneos desejáveis</strong></td><td>Ataques simultâneos devem formar intervalos desejáveis.</td></tr>
-  <tr><td><strong>3 · Dissonâncias tratadas</strong></td><td>Todo intervalo não desejável precisa de um tratamento de dissonância permitido.</td></tr>
-  <tr><td><strong>4 · Tudo consonante</strong></td><td>Todo intervalo deve ser desejável.</td></tr>
+  <tr><td><strong>1 · Simultâneos desejáveis</strong></td><td>Só avalia os ataques simultâneos: devem formar intervalos desejáveis. As outras sonoridades ficam livres.</td></tr>
+  <tr><td><strong>2 · Dissonâncias tratadas</strong></td><td>Avalia todas as sonoridades: cada intervalo não desejável precisa de um tratamento de dissonância permitido.</td></tr>
+  <tr><td><strong>3 · Tudo consonante</strong></td><td>Avalia todas as sonoridades: todo intervalo deve ser desejável. Com a meta abaixo de 100%, serve para dosar a proporção de intervalos desejáveis.</td></tr>
 </table>
+<p>Com a meta em 0%, nenhuma nota muda e o painel só mostra a estatística. Projetos antigos no modo <em>Livre</em> abrem assim, no modo 3 com 0%.</p>
 
 <h3>12.2 Detalhes</h3>
 <p>Clique na relação para abrir os detalhes.</p>
@@ -521,7 +521,7 @@
   <li><strong>Simultâneo ms:</strong> diferença máxima entre dois ataques para serem considerados simultâneos.</li>
 </ul>
 
-<h3>12.3 Tratamentos (modo 3)</h3>
+<h3>12.3 Tratamentos (modo 2)</h3>
 <table class="ao-lado">
   <tr><th>Situação</th><th>Tratamentos</th></tr>
   <tr><td><strong>Tempo fraco</strong> — a dependente ataca sobre nota da referência</td><td>Nota de passagem · Bordadura · Grupo de notas de passagem · Bordadura dupla · Cambiata · Escapada · Antecipação</td></tr>
@@ -530,6 +530,7 @@
 </table>
 
 <h3>12.4 Restrições extras (qualquer modo)</h3>
+<p>São proibições: quando ligadas, são evitadas sempre que possível, qualquer que seja a meta.</p>
 <ul>
   <li><strong>5ªs/8ªs paralelas:</strong> proíbe chegar a uma 5ª ou 8ª/uníssono vindo da mesma classe, com as duas vozes em movimento.</li>
   <li><strong>5ªs/8ªs ocultas:</strong> proíbe chegar a uma 5ª ou 8ª por movimento direto com a voz superior saltando.</li>
@@ -621,7 +622,7 @@
 <p>O × remove só a faixa da tela. A curva continua valendo: para tirá-la, use <strong>Apagar curva</strong> ou desmarque <strong>Curva ligada</strong> no ⚙.</p>
 
 <h3>A relação não chega à porcentagem pedida.</h3>
-<p>As notas corrigidas ainda precisam caber no polígono da dependente e respeitar a quantização. O Int. Harmônico, aplicado por último, também pode desfazer parte da Direção e do Int. melódico. Polígonos mais largos e quantizações menos restritas dão mais margem.</p>
+<p>As notas corrigidas ainda precisam caber no polígono da dependente e respeitar a quantização. Quando as metas não cabem juntas, o Int. Harmônico tem prioridade sobre a Direção e o Int. melódico. Polígonos mais largos e quantizações menos restritas dão mais margem.</p>
 
 <h3>O Int. Harmônico não aparece na relação.</h3>
 <p>Ela só existe quando a referência e pelo menos uma dependente são do tipo <strong>Nota</strong>.</p>

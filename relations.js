@@ -9,8 +9,7 @@ import {
   faixaVerticalEm, intervalosVerticaisEm,
   ajustarAoPoligono,
 } from './audio.js';
-import { aplicarHarmonico } from './harmonia.js';
-import { aplicarMelodico } from './melodia.js';
+import { aplicarAlturas } from './melodia.js';
 
 function prng(semente) {
   let a = (semente >>> 0) || 1;
@@ -75,24 +74,23 @@ export function aplicarRelacoes(eventosPorCamada, relacoes, camadasPorId) {
       }
       ativos = ativos.filter(e => e._ativo !== false);
 
-      // Direção e intervalo melódico, juntos, sobre a linha já no polígono.
-      let melodico = null;
-      if (rel.direcao != null || rel.intervalar != null) {
-        melodico = aplicarMelodico(ativos, refEvs, {
+      // Direção, Int. melódico e Int. Harmônico (este só entre camadas do
+      // tipo Nota), otimizados juntos sobre a linha já no polígono.
+      const camRef = camadasPorId.get(rel.camadaReferencia);
+      const comHarm = !!(rel.harmonico && camRef && camRef.tipoObjeto === 'nota' && camDep.tipoObjeto === 'nota');
+      let alturas = null;
+      if (rel.direcao != null || rel.intervalar != null || comHarm) {
+        alturas = aplicarAlturas(ativos, refEvs, {
           direcao: rel.direcao, intervalar: rel.intervalar,
           ordinal: rel.correspondencia === 'ordinal',
           comRitmo: rel.ritmo != null,
           porClasse: rel.parametros && rel.parametros.compararPorClasse,
+          harmonico: comHarm ? { cfg: rel.harmonico, camRef } : null,
         }, prng((camDep.semente ^ 0x5BD1E995) >>> 0), camDep);
       }
+      const melodico = alturas && alturas.melodico;
+      if (alturas && alturas.harmonico) res.harmonico = alturas.harmonico;
 
-      // Relação harmônica: só entre camadas do tipo Nota; aplicada por
-      // último, sobre as alturas já fixadas no polígono.
-      const camRef = camadasPorId.get(rel.camadaReferencia);
-      if (rel.harmonico && camRef && camRef.tipoObjeto === 'nota' && camDep.tipoObjeto === 'nota') {
-        const randH = prng((camDep.semente ^ 0x48A12C3D) >>> 0);
-        res.harmonico = aplicarHarmonico(ativos, refEvs, rel.harmonico, randH, camDep, camRef);
-      }
       if (melodico) {
         // Medido no fim: conta também o que a relação harmônica alterou.
         const { modo, total, alcance } = melodico;
