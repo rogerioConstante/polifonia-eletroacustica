@@ -28,7 +28,7 @@
 //   trunca por tMax com piso 0.01 s.
 // ============================================================
 
-import { estado, camadaPorId, valorAutomacao } from './model.js';
+import { estado, camadaPorId, valorAutomacao, envelopePadrao } from './model.js';
 import { autoTimbre, funcaoTimbre, temCurva, valorParametro, limitesParametro } from './automacao.js';
 import { aplicarRelacoes } from './relations.js';
 import { gerarAtaques, normalizarDistribuicao } from './ritmo.js';
@@ -214,47 +214,76 @@ function faixaMaisProxima(ints, fAlvo) {
 // ------------------------------------------------------------
 // Envelope ADSR
 // ------------------------------------------------------------
-function sortearEnvelope(base, rigor, rEnv) {
-  if (rigor >= 100) return { ...base };
-  const u1 = rEnv()*2-1, u2 = rEnv()*2-1, u3 = rEnv()*2-1, u4 = rEnv()*2-1;
-  const fator = 1 - rigor / 100;
-  const a = Math.max(0, base.a * (1 + fator * u1));
-  const d = Math.max(0, base.d * (1 + fator * u2));
-  const s = Math.max(0, base.s * (1 + fator * u3));
-  const r = Math.max(0, base.r * (1 + fator * u4));
-  const soma = a + d + s + r;
-  if (soma <= 0) return { ...base };
-  const k = 100 / soma;
-  const us = rEnv()*2-1;
-  const nivelSustain = Math.min(1, Math.max(0, base.nivelSustain * (1 + fator * us)));
-  return { a: a*k, d: d*k, s: s*k, r: r*k, nivelSustain, rigor };
+/** Envelope de uma nota: cada ponto se desloca por sorteio (tempo e
+ *  amplitude), sem passar dos vizinhos; o primeiro e o último ficam no
+ *  lugar no tempo. */
+function sortearEnvelope(base, rEnv) {
+  const pts = (base && base.pontos) || envelopePadrao().pontos;
+  const fT = Math.max(0, Math.min(100, base.desvioTempo || 0)) / 100;
+  const fA = Math.max(0, Math.min(100, base.desvioAmplitude || 0)) / 100;
+  if (!fT && !fA) return { pontos: pts };
+  const n = pts.length;
+  return { pontos: pts.map((p, i) => {
+    const ux = rEnv() * 2 - 1, uy = rEnv() * 2 - 1;
+    let x = p.x;
+    if (i > 0 && i < n - 1 && fT) {
+      const folga = ux > 0 ? (pts[i + 1].x - p.x) / 2 : (p.x - pts[i - 1].x) / 2;
+      x = p.x + fT * ux * folga;
+    }
+    const y = Math.min(1, Math.max(0, p.y * (1 + fA * uy)));
+    return { x, y };
+  }) };
+}
+
+const PISO_ENV = 0.0001;
+/**
+ * Trechos do envelope de uma nota de duração `dur` (s), como a síntese os
+ * agenda: [{ t, g, salto }], t em segundos desde o ataque, g de PISO_ENV
+ * a 1 (×pico). salto = muda de uma vez (degrau); senão, rampa exponencial
+ * desde o trecho anterior. Começo e fim acima de zero ganham rampas de
+ * 2 ms (sem estalo), e os pontos internos ficam a 2 ms das pontas.
+ */
+export function trechosEnvelope(env, dur) {
+  const pts = (env && env.pontos) || envelopePadrao().pontos;
+  const m = Math.min(0.002, dur / 4);
+  const g = (y) => Math.max(PISO_ENV, y);
+  const out = [{ t: 0, g: PISO_ENV, salto: true }];
+  const n = pts.length;
+  let tAnt = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    let t;
+    if (i === 0) {
+      if (p.y <= PISO_ENV) continue;
+      t = m;                                   // rampa curta até o início
+    } else if (i === n - 1) {
+      if (p.y > PISO_ENV) {                    // fim acima de zero: corta em 2 ms
+        const tf = Math.max(tAnt, dur - m);
+        out.push({ t: tf, g: g(p.y), salto: tf <= tAnt + 1e-9 });
+        tAnt = tf;
+      }
+      out.push({ t: dur, g: PISO_ENV, salto: false });
+      break;
+    } else {
+      t = Math.min(dur - m, Math.max(m, p.x * dur));
+    }
+    t = Math.max(t, tAnt);
+    out.push({ t, g: g(p.y), salto: i > 0 && t <= tAnt + 1e-9 && out.length > 1 });
+    tAnt = t;
+  }
+  return out;
 }
 
 function agendarEnvelope(ctx, dest, env, t0, dur, pico) {
-  const g = ctx.createGain();
-  g.connect(dest);
-  const peak = Math.max(0.0001, pico);
-  const piso = 0.0001;
-  const A = Math.max(0, (env.a || 0) / 100) * dur;
-  const D = Math.max(0, (env.d || 0) / 100) * dur;
-  const S = Math.max(0, (env.s || 0) / 100) * dur;
-  const R = Math.max(0, (env.r || 0) / 100) * dur;
-  const aMin = 0.002, rMin = 0.002;
-  const A2 = Math.max(aMin, A);
-  const R2 = Math.max(rMin, R);
-  let ta = t0 + A2;
-  let tr = t0 + dur - R2;
-  if (tr < ta) { const m = t0 + dur/2; ta = m; tr = m; }
-  const td = Math.min(tr, ta + D);
-  const ts = Math.max(td, tr);
-  const sustain = Math.max(piso, peak * (env.nivelSustain != null ? env.nivelSustain : 0.7));
-  g.gain.setValueAtTime(piso, t0);
-  if (ta > t0) g.gain.exponentialRampToValueAtTime(peak, ta);
-  else g.gain.setValueAtTime(peak, t0);
-  if (td > ta) g.gain.exponentialRampToValueAtTime(Math.max(piso, sustain), td);
-  if (ts > td) g.gain.setValueAtTime(Math.max(piso, sustain), ts);
-  if (t0 + dur > ts) g.gain.exponentialRampToValueAtTime(piso, t0 + dur);
-  return g;
+  const gn = ctx.createGain();
+  gn.connect(dest);
+  const peak = Math.max(PISO_ENV, pico);
+  for (const tr of trechosEnvelope(env, dur)) {
+    const v = Math.max(PISO_ENV, tr.g * peak);
+    if (tr.salto) gn.gain.setValueAtTime(v, t0 + tr.t);
+    else gn.gain.exponentialRampToValueAtTime(v, t0 + tr.t);
+  }
+  return gn;
 }
 
 // Envelope específico do grão (suavização em 0..100).
@@ -344,7 +373,7 @@ export function gerarEventosCamada(cam, duracaoTotal) {
   const dens = Math.max(0.1, cam.densidadeRitmica || 1);
   const passo = pulsoSeg / dens;
   const padrao = (cam.padraoRitmico && cam.padraoRitmico.length) ? cam.padraoRitmico : [1];
-  const envBase = cam.envelope || { a:5, d:10, s:70, r:15, nivelSustain:0.7, rigor:100 };
+  const envBase = cam.envelope && cam.envelope.pontos ? cam.envelope : envelopePadrao();
 
   const multDur = Math.max(0.1, Math.min(10, cam.multiplicadorDuracao ?? 1));
   const aleatDur = Math.max(0, Math.min(100, cam.aleatoriedadeDuracao ?? 0));
@@ -461,7 +490,7 @@ export function gerarEventosCamada(cam, duracaoTotal) {
     }
     if (t + dur > tMax) dur = Math.max(0.01, tMax - t);
 
-    const envEv = sortearEnvelope(envBase, envBase.rigor, rEnv);
+    const envEv = sortearEnvelope(envBase, rEnv);
 
     ev.push({
       t, f, dur,
@@ -504,7 +533,7 @@ export function sintetizarEvento(ctx, dest, ev) {
   const dur = Math.max(0.005, ev.dur);
   const t1 = t0 + dur;
   const peak = Math.max(0.0001, ev.vol);
-  const env = ev.env || { a:5, d:10, s:70, r:15, nivelSustain:0.7, rigor:100 };
+  const env = ev.env || envelopePadrao();
   const envNode = agendarEnvelope(ctx, dest, env, t0, dur, peak);
 
   const timbre = ev.timbre || { tipo: 'sine' };

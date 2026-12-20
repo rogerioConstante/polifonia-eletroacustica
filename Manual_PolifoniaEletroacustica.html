@@ -225,7 +225,7 @@
 <p>A <strong>Cor</strong> só muda o desenho e serve para distinguir as camadas na tela e na legenda.</p>
 <p>O <strong>preenchimento</strong> de cada polígono é um <em>espectrograma esquemático</em>: a anatomia do som que a camada produz, calculada a partir do próprio modelo (não é uma análise do áudio). Cada componente que soa é um traço no plano tempo × frequência, na cor da camada. A opacidade segue a amplitude relativa do parcial no timbre (até −30 dB); dinâmica, envelope e filtros não entram. O fundo da camada é bem leve, para que as sobreposições continuem legíveis.</p>
 <ul>
-  <li><strong>Nota:</strong> cada ataque é uma silhueta na sua altura e duração, como uma forma de onda: a espessura segue o envelope do ataque (ataque, decaimento, sustentação e repouso, com a variação do rigor). Os harmônicos (Aditiva) e as bandas laterais (FM) têm a mesma forma, mais finos. No Ruído, a silhueta tem a largura da banda do filtro.</li>
+  <li><strong>Nota:</strong> cada ataque é uma silhueta na sua altura e duração, como uma forma de onda: a espessura segue o envelope da nota (os pontos desenhados no painel, com os desvios sorteados). Os harmônicos (Aditiva) e as bandas laterais (FM) têm a mesma forma, mais finos. No Ruído, a silhueta tem a largura da banda do filtro.</li>
   <li><strong>Glissando:</strong> as trajetórias e os seus parciais.</li>
   <li><strong>Massa sonora:</strong> as vozes da grade de alturas e os seus parciais, só onde soam (dentro da área); Granular aparece como pontos e Ruído, como textura.</li>
   <li><strong>Espectro esculpido:</strong> os parciais do som base nos trechos em que estão dentro do polígono. Um parcial que o polígono corta não aparece.</li>
@@ -264,7 +264,7 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="ritmo">6. Ritmo e duração <small style="color:#9a9a9a">(Nota)</small></h2>
 
-<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope e semente."><figcaption>Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
+<figure class="lateral"><img src="manual-img/painel-nota.png" alt="Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope desenhado por pontos (com as zonas de desvio) e semente."><figcaption>Painel de uma camada Nota: volume, reverb (cauda e largura), ritmo (com o seletor Distribuição), altura, timbre (Aditiva), envelope e semente.</figcaption></figure>
 
 <table class="ao-lado">
   <tr><th>Controle</th><th>Significado</th></tr>
@@ -377,9 +377,16 @@
 <!-- ══════════════════════════════════════════════ -->
 <h2 id="envelope">9. Envelope e aleatoriedade</h2>
 
-<h3>9.1 Envelope ADSR <small style="color:#9a9a9a">(Nota)</small></h3>
-<p><strong>A, D, S</strong> e <strong>R</strong> são porcentagens da duração de cada nota (ataque, decaimento, sustentação, release). <strong>Nível de sustain</strong> vai de 0 a 1. O desenho acima dos campos mostra a forma resultante.</p>
-<p><strong>Rigor (%):</strong> com 100%, todas as notas têm o mesmo envelope. Abaixo disso, cada nota recebe uma variação aleatória das proporções e do nível, maior quanto menor o rigor.</p>
+<h3>9.1 Envelope <small style="color:#9a9a9a">(Nota)</small></h3>
+<p>O envelope é desenhado com pontos no gráfico do painel. O eixo horizontal é a duração de cada nota (0 a 100%) e o vertical, a amplitude (0 a 1).</p>
+<ul>
+  <li><strong>Clique</strong> num lugar vazio para criar um ponto (até 32), <strong>arraste</strong> para mover e use o <strong>botão direito</strong> para apagar.</li>
+  <li>O primeiro e o último ponto (quadrados) ficam sempre no começo e no fim da nota: só sobem e descem, e não podem ser apagados. Em zero, a nota entra e sai do silêncio; acima de zero, ela começa ou termina com um corte seco (com 2 ms de rampa, para não estalar).</li>
+  <li>Dois pontos no mesmo instante formam um degrau: a amplitude muda de uma vez.</li>
+  <li>Os campos <strong>Ponto: tempo</strong> e <strong>Ponto: amplitude</strong> mostram e permitem digitar os valores do ponto selecionado (em amarelo).</li>
+</ul>
+<p>Entre os pontos, a amplitude segue rampas exponenciais, como num instrumento: a linha azul mostra a curva que soa; a tracejada liga os pontos.</p>
+<p><strong>Desvio de tempo</strong> e <strong>Desvio de amplitude (%)</strong>: com 0%, todas as notas têm o mesmo envelope. Acima disso, cada ponto de cada nota se desloca por sorteio, no tempo (sem passar dos vizinhos) e na amplitude (proporcionalmente ao valor). As zonas azuladas em volta dos pontos mostram até onde cada um pode ir. Projetos antigos são convertidos: o ADSR vira cinco pontos com o mesmo som, e o antigo rigor vira os dois desvios (rigor 80% = desvios de 20%).</p>
 
 <h3>9.2 Semente</h3>
 <p>Todo sorteio da camada (alturas, durações, envelopes, grãos, relações) depende da <strong>semente</strong>. A mesma semente produz sempre o mesmo resultado, e o projeto soa igual em qualquer computador. O botão 🎲 sorteia outra semente.</p>

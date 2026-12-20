@@ -23,7 +23,7 @@
 // Módulo puro: sem DOM.
 // ============================================================
 
-import { gerarEventosCamada } from './audio.js';
+import { gerarEventosCamada, trechosEnvelope } from './audio.js';
 import { aplicarRelacoes } from './relations.js';
 import { funcaoTimbre } from './automacao.js';
 import {
@@ -217,28 +217,17 @@ const AMOSTRAS_RAMPA = 6;
 
 /** Envelope do ataque: pares (u, g), u = 0..1 da duração, g = 0..1. */
 export function amostrasEnvelope(env, dur) {
-  const e = env || { a: 5, d: 10, s: 70, r: 15, nivelSustain: 0.7 };
-  const A = Math.max(0.002, Math.max(0, (e.a || 0) / 100) * dur);
-  const D = Math.max(0, (e.d || 0) / 100) * dur;
-  const R = Math.max(0.002, Math.max(0, (e.r || 0) / 100) * dur);
-  let ta = A, tr = dur - R;
-  if (tr < ta) { ta = tr = dur / 2; }
-  const td = Math.min(tr, ta + D);
-  const ts = Math.max(td, tr);
-  const sus = Math.max(PISO_ENV, e.nivelSustain != null ? e.nivelSustain : 0.7);
   const pts = [0, PISO_ENV];
-  const rampa = (t0, g0, t1, g1) => {
-    if (!(t1 > t0)) return;
-    for (let k = 1; k <= AMOSTRAS_RAMPA; k++) {
+  if (!(dur > 0)) return pts;
+  let tA = 0, gA = PISO_ENV;
+  for (const tr of trechosEnvelope(env, dur).slice(1)) {
+    if (tr.salto || !(tr.t > tA)) pts.push(tr.t / dur, tr.g);
+    else for (let k = 1; k <= AMOSTRAS_RAMPA; k++) {
       const x = k / AMOSTRAS_RAMPA;
-      pts.push((t0 + (t1 - t0) * x) / dur, g0 * Math.pow(g1 / g0, x));
+      pts.push((tA + (tr.t - tA) * x) / dur, gA * Math.pow(tr.g / gA, x));
     }
-  };
-  rampa(0, PISO_ENV, ta, 1);
-  rampa(ta, 1, td, sus);
-  // Sem decaimento, a síntese segura o pico até o sustain começar.
-  if (ts > td) { if (td <= ta) pts.push(ts / dur, 1); pts.push(ts / dur, sus); }
-  rampa(ts, ts > ta ? sus : 1, dur, PISO_ENV);
+    tA = tr.t; gA = tr.g;
+  }
   return pts;
 }
 

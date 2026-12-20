@@ -98,28 +98,59 @@ export function timbrePadrao(tipo) {
   }
 }
 
+// Envelope da Nota: pontos (x = fração da duração, y = amplitude 0–1),
+// em ordem de x. O primeiro fica em x = 0 e o último em x = 1 (só a
+// amplitude deles muda). Dois pontos no mesmo x formam um degrau.
+// desvioTempo / desvioAmplitude (0–100 %): variação sorteada nota a nota
+// em cada ponto (ver sortearEnvelope em audio.js).
+export const MAX_PONTOS_ENVELOPE = 32;
+
 export function envelopePadrao() {
-  return { a: 5, d: 10, s: 70, r: 15, nivelSustain: 0.7, rigor: 100 };
+  return {
+    pontos: [{ x: 0, y: 0 }, { x: 0.05, y: 1 }, { x: 0.15, y: 0.7 }, { x: 0.85, y: 0.7 }, { x: 1, y: 0 }],
+    desvioTempo: 0,
+    desvioAmplitude: 0,
+  };
+}
+
+/** Pontos equivalentes ao antigo ADSR (porcentagens da duração). */
+function pontosDeADSR(env) {
+  let a = Math.max(0, +env.a || 0), d = Math.max(0, +env.d || 0);
+  let s = Math.max(0, +env.s || 0), r = Math.max(0, +env.r || 0);
+  const soma = a + d + s + r;
+  if (soma <= 0) return envelopePadrao().pontos;
+  a /= soma; d /= soma; s /= soma;
+  const sus = Math.min(1, Math.max(0, Number.isFinite(+env.nivelSustain) ? +env.nivelSustain : 0.7));
+  const pts = [{ x: 0, y: 0 }, { x: a, y: 1 }];
+  const td = a + d, ts = a + d + s;
+  if (d > 0) pts.push({ x: td, y: sus });
+  // Sem decaimento, a síntese antiga segurava o pico e descia ao sustain
+  // de uma vez no fim da sustentação.
+  if (s > 0) { if (d > 0) pts.push({ x: ts, y: sus }); else pts.push({ x: ts, y: 1 }, { x: ts, y: sus }); }
+  pts.push({ x: 1, y: 0 });
+  return pts;
 }
 
 export function normalizarEnvelope(env) {
   const base = envelopePadrao();
-  const e = { ...base, ...(env || {}) };
-  e.a = Math.max(0, +e.a || 0);
-  e.d = Math.max(0, +e.d || 0);
-  e.s = Math.max(0, +e.s || 0);
-  e.r = Math.max(0, +e.r || 0);
-  const soma = e.a + e.d + e.s + e.r;
-  if (soma <= 0) return base;
-  const k = 100 / soma;
-  e.a *= k; e.d *= k; e.s *= k; e.r *= k;
-  e.a = Math.round(e.a * 10) / 10;
-  e.d = Math.round(e.d * 10) / 10;
-  e.s = Math.round(e.s * 10) / 10;
-  e.r = Math.round((100 - e.a - e.d - e.s) * 10) / 10;
-  e.nivelSustain = Math.min(1, Math.max(0, +e.nivelSustain ?? 0.7));
-  e.rigor = Math.min(100, Math.max(0, +e.rigor ?? 100));
-  return e;
+  if (!env || typeof env !== 'object') return base;
+  const lim = (v, a, b, padrao) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : padrao;
+  let pts;
+  if (Array.isArray(env.pontos) && env.pontos.length >= 2) {
+    pts = env.pontos.map(p => ({ x: lim(p && p.x, 0, 1, 0), y: lim(p && p.y, 0, 1, 0) }));
+    pts.sort((p, q) => p.x - q.x);
+    pts[0].x = 0; pts[pts.length - 1].x = 1;
+  } else {
+    pts = pontosDeADSR({ ...{ a: 5, d: 10, s: 70, r: 15, nivelSustain: 0.7 }, ...env });
+  }
+  if (pts.length > MAX_PONTOS_ENVELOPE) pts = [...pts.slice(0, MAX_PONTOS_ENVELOPE - 1), pts[pts.length - 1]];
+  // O antigo rigor vira os dois desvios.
+  const doRigor = env.rigor != null && env.desvioTempo == null ? 100 - lim(env.rigor, 0, 100, 100) : null;
+  return {
+    pontos: pts,
+    desvioTempo: doRigor ?? lim(env.desvioTempo, 0, 100, 0),
+    desvioAmplitude: doRigor ?? lim(env.desvioAmplitude, 0, 100, 0),
+  };
 }
 
 export function serieAlturasPadrao() {
@@ -418,7 +449,7 @@ function migrarCamada(c) {
   }
 
   if (c.envelope && typeof c.envelope === 'object') {
-    base.envelope = normalizarEnvelope({ ...base.envelope, ...c.envelope });
+    base.envelope = normalizarEnvelope(c.envelope);
   }
   if (typeof c.quantizacaoAltura === 'string') {
     base.quantizacaoAltura = { modo: c.quantizacaoAltura };

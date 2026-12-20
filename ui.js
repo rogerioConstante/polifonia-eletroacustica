@@ -8,10 +8,11 @@ import {
   estado, pushUndo, undo, redo, criarCamada, camadaPorId,
   camadaSelecionada, estaSelecionada, uid, timbrePadrao,
   pontoAutomacao, criarRelacaoDaSelecao, removerRelacao,
-  normalizarEnvelope, extensaoTemporal, TIMBRES_ESCULPIDO,
+  normalizarEnvelope, MAX_PONTOS_ENVELOPE, extensaoTemporal, TIMBRES_ESCULPIDO,
   harmonicoPadrao, TRATAMENTOS_HARMONICOS, donoAutomacao, donoPorId,
 } from './model.js';
 import { resumoHarmonico } from './harmonia.js';
+import { amostrasEnvelope } from './espectro.js';
 import {
   initView, marcarRender, tamanhoCanvas, tParaX, xParaT,
   fParaY, yParaF, midiParaHz, hzParaMidi, estadoAutomacao,
@@ -1670,58 +1671,175 @@ function renderizarMaterial(box, cam, t, campo) {
   campo('aleatoriedadePosicao', 'Aleatoriedade da posição', 0, 100, 1, t.aleatoriedadePosicao ?? 0, '%');
 }
 
-// -------- Painel: Envelope --------
-function ligarPainelEnvelope() {
-  const ids = ['envA','envD','envS','envR','envSustain','envRigor'];
-  for (const id of ids) {
-    const el = document.getElementById(id); if (!el) continue;
-    el.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
-    el.addEventListener('input', () => {
-      const cam = camadaSelecionada(); if (!cam) return;
-      const env = { ...cam.envelope };
-      env.a = +document.getElementById('envA').value;
-      env.d = +document.getElementById('envD').value;
-      env.s = +document.getElementById('envS').value;
-      env.r = +document.getElementById('envR').value;
-      env.nivelSustain = +document.getElementById('envSustain').value;
-      env.rigor = +document.getElementById('envRigor').value;
-      cam.envelope = normalizarEnvelope(env);
-      document.getElementById('envA').value = cam.envelope.a.toFixed(1);
-      document.getElementById('envD').value = cam.envelope.d.toFixed(1);
-      document.getElementById('envS').value = cam.envelope.s.toFixed(1);
-      document.getElementById('envR').value = cam.envelope.r.toFixed(1);
-      renderizarEnvelope(cam.envelope);
-    });
+// -------- Painel: Envelope (pontos) --------
+// x = fração da duração da nota, y = amplitude. O primeiro e o último
+// ponto ficam em x = 0 e x = 1 (só sobem e descem). Clique no vazio cria,
+// arrastar move, botão direito apaga.
+const envEd = { camId: null, sel: -1, arrasto: false };
+const ENV_PAD = 7, ENV_RAIO = 6;
+
+function geometriaEnvelope(cv) {
+  const w = cv.clientWidth || 280, h = cv.clientHeight || 120;
+  return { w, h,
+    X: (x) => ENV_PAD + x * (w - 2 * ENV_PAD),
+    Y: (y) => h - ENV_PAD - y * (h - 2 * ENV_PAD),
+    xDe: (px) => (px - ENV_PAD) / (w - 2 * ENV_PAD),
+    yDe: (py) => (h - ENV_PAD - py) / (h - 2 * ENV_PAD) };
+}
+function pontoEnvelopeEm(cv, env, px, py) {
+  const G = geometriaEnvelope(cv);
+  let melhor = -1, dMin = ENV_RAIO + 2;
+  env.pontos.forEach((p, i) => {
+    const d = Math.hypot(G.X(p.x) - px, G.Y(p.y) - py);
+    if (d <= dMin) { dMin = d; melhor = i; }
+  });
+  return melhor;
+}
+function envelopeAlterado(cam) {
+  renderizarEnvelope(cam.envelope);
+  atualizarCamposEnvelope(cam);
+  marcarRender();
+}
+function atualizarCamposEnvelope(cam) {
+  const env = cam.envelope;
+  const p = env.pontos[envEd.sel];
+  const ix = document.getElementById('envPontoX'), iy = document.getElementById('envPontoY');
+  if (ix && iy) {
+    const extremo = envEd.sel === 0 || envEd.sel === env.pontos.length - 1;
+    ix.disabled = !p || extremo; iy.disabled = !p;
+    ix.value = p ? +(p.x * 100).toFixed(1) : '';
+    iy.value = p ? +p.y.toFixed(3) : '';
   }
+  document.getElementById('envDesvioT').value = env.desvioTempo;
+  document.getElementById('envDesvioA').value = env.desvioAmplitude;
+}
+function ligarPainelEnvelope() {
+  const cv = document.getElementById('envPreview'); if (!cv) return;
+  const posEnv = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const moverPara = (cam, i, px, py) => {
+    const pts = cam.envelope.pontos, G = geometriaEnvelope(cv), n = pts.length;
+    const p = pts[i];
+    p.y = Math.min(1, Math.max(0, G.yDe(py)));
+    if (i > 0 && i < n - 1) p.x = Math.min(pts[i + 1].x, Math.max(pts[i - 1].x, G.xDe(px)));
+  };
+  cv.addEventListener('mousedown', (e) => {
+    const cam = camadaSelecionada(); if (!cam || e.button !== 0) return;
+    e.preventDefault();
+    const [px, py] = posEnv(e);
+    const env = cam.envelope;
+    let i = pontoEnvelopeEm(cv, env, px, py);
+    pushUndo();
+    if (i < 0) {
+      if (env.pontos.length >= MAX_PONTOS_ENVELOPE) { setStatus(`no máximo ${MAX_PONTOS_ENVELOPE} pontos`); return; }
+      const G = geometriaEnvelope(cv);
+      const x = Math.min(1, Math.max(0, G.xDe(px)));
+      i = env.pontos.findIndex(p => p.x > x);
+      if (i <= 0) i = env.pontos.length - 1;   // nunca antes do primeiro nem depois do último
+      env.pontos.splice(i, 0, { x, y: 0 });
+      moverPara(cam, i, px, py);
+    }
+    envEd.camId = cam.id; envEd.sel = i; envEd.arrasto = true;
+    envelopeAlterado(cam);
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!envEd.arrasto) return;
+    const cam = camadaSelecionada(); if (!cam || cam.id !== envEd.camId) { envEd.arrasto = false; return; }
+    const [px, py] = posEnv(e);
+    moverPara(cam, envEd.sel, px, py);
+    renderizarEnvelope(cam.envelope); atualizarCamposEnvelope(cam);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!envEd.arrasto) return;
+    envEd.arrasto = false;
+    const cam = camadaSelecionada(); if (cam) envelopeAlterado(cam);
+  });
+  cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const cam = camadaSelecionada(); if (!cam) return;
+    const [px, py] = posEnv(e);
+    const pts = cam.envelope.pontos;
+    const i = pontoEnvelopeEm(cv, cam.envelope, px, py);
+    if (i <= 0 || i >= pts.length - 1) {
+      if (i === 0 || i === pts.length - 1) setStatus('o primeiro e o último ponto não podem ser apagados');
+      return;
+    }
+    pushUndo();
+    pts.splice(i, 1);
+    envEd.sel = -1;
+    envelopeAlterado(cam);
+  });
+  cv.addEventListener('mousemove', (e) => {
+    if (envEd.arrasto) return;
+    const cam = camadaSelecionada(); if (!cam) return;
+    const [px, py] = posEnv(e);
+    const i = pontoEnvelopeEm(cv, cam.envelope, px, py);
+    cv.style.cursor = i < 0 ? 'crosshair' : (i === 0 || i === cam.envelope.pontos.length - 1 ? 'ns-resize' : 'move');
+  });
+  // Campos numéricos: ponto selecionado e desvios.
+  const campo = (id, aplicar) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.addEventListener('focus', () => { if (camadaSelecionada()) pushUndo(); });
+    el.addEventListener('change', () => {
+      const cam = camadaSelecionada(); if (!cam) return;
+      aplicar(cam, +el.value || 0);
+      envelopeAlterado(cam);
+    });
+  };
+  campo('envPontoX', (cam, v) => {
+    const pts = cam.envelope.pontos, i = envEd.sel;
+    if (i <= 0 || i >= pts.length - 1) return;
+    pts[i].x = Math.min(pts[i + 1].x, Math.max(pts[i - 1].x, v / 100));
+  });
+  campo('envPontoY', (cam, v) => {
+    const p = cam.envelope.pontos[envEd.sel]; if (p) p.y = Math.min(1, Math.max(0, v));
+  });
+  campo('envDesvioT', (cam, v) => { cam.envelope.desvioTempo = Math.min(100, Math.max(0, Math.round(v))); });
+  campo('envDesvioA', (cam, v) => { cam.envelope.desvioAmplitude = Math.min(100, Math.max(0, Math.round(v))); });
 }
 function renderizarEnvelope(env) {
   const cv = document.getElementById('envPreview'); if (!cv) return;
   const c = cv.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth || 280;
-  const h = cv.clientHeight || 70;
-  if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); }
+  const G = geometriaEnvelope(cv), { w, h, X, Y } = G;
+  if (cv.width !== Math.floor(w * dpr) || cv.height !== Math.floor(h * dpr)) { cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); }
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.fillStyle = '#1e1e1e'; c.fillRect(0, 0, w, h);
-  c.strokeStyle = 'rgba(255,255,255,0.06)'; c.beginPath();
-  for (let i = 1; i < 5; i++) { const x = (w * i) / 5; c.moveTo(x, 0); c.lineTo(x, h); }
+  c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 1; c.beginPath();
+  for (let i = 1; i < 10; i++) { const x = X(i / 10); c.moveTo(x, Y(0)); c.lineTo(x, Y(1)); }
+  for (const y of [0.25, 0.5, 0.75]) { c.moveTo(X(0), Y(y)); c.lineTo(X(1), Y(y)); }
   c.stroke();
-  const a = Math.max(0, env.a) / 100;
-  const d = Math.max(0, env.d) / 100;
-  const s = Math.max(0, env.s) / 100;
-  const sus = Math.max(0, Math.min(1, env.nivelSustain));
-  const xa = a * w, xd = (a + d) * w, xs = (a + d + s) * w, xr = w;
-  const yTop = 4, yBase = h - 4;
-  const yS = yBase - (yBase - yTop) * sus;
-  c.strokeStyle = '#4a7fb5'; c.lineWidth = 1.6;
-  c.beginPath();
-  c.moveTo(0, yBase); c.lineTo(xa, yTop); c.lineTo(xd, yS); c.lineTo(xs, yS); c.lineTo(xr, yBase);
+  c.strokeStyle = 'rgba(255,255,255,0.18)'; c.strokeRect(X(0), Y(1), X(1) - X(0), Y(0) - Y(1));
+  const pts = env.pontos, n = pts.length;
+  // Zonas de desvio de cada ponto.
+  const fT = (env.desvioTempo || 0) / 100, fA = (env.desvioAmplitude || 0) / 100;
+  if (fT || fA) {
+    c.fillStyle = 'rgba(120,170,230,0.13)';
+    pts.forEach((p, i) => {
+      const x0 = i > 0 && i < n - 1 ? p.x - fT * (p.x - pts[i - 1].x) / 2 : p.x;
+      const x1 = i > 0 && i < n - 1 ? p.x + fT * (pts[i + 1].x - p.x) / 2 : p.x;
+      const y0 = Math.max(0, p.y * (1 - fA)), y1 = Math.min(1, p.y * (1 + fA));
+      const bx = X(x0) - 2, by = Y(y1) - 2;
+      c.fillRect(bx, by, X(x1) - X(x0) + 4, Y(y0) - Y(y1) + 4);
+    });
+  }
+  // Curva real (rampas exponenciais, como soa) e o contorno pelos pontos.
+  const A = amostrasEnvelope(env, 1);
+  c.fillStyle = 'rgba(74,127,181,0.22)'; c.beginPath(); c.moveTo(X(0), Y(0));
+  for (let k = 0; k < A.length; k += 2) c.lineTo(X(A[k]), Y(A[k + 1]));
+  c.lineTo(X(1), Y(0)); c.closePath(); c.fill();
+  c.strokeStyle = '#6fa3d8'; c.lineWidth = 1.6; c.beginPath();
+  for (let k = 0; k < A.length; k += 2) (k ? c.lineTo : c.moveTo).call(c, X(A[k]), Y(A[k + 1]));
   c.stroke();
-  c.fillStyle = 'rgba(255,255,255,0.5)'; c.font = '9px system-ui'; c.textAlign = 'center';
-  c.fillText('A', xa / 2, h - 1);
-  c.fillText('D', (xa + xd) / 2, h - 1);
-  c.fillText('S', (xd + xs) / 2, h - 1);
-  c.fillText('R', (xs + xr) / 2, h - 1);
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.setLineDash([3, 3]); c.lineWidth = 1; c.beginPath();
+  pts.forEach((p, i) => (i ? c.lineTo : c.moveTo).call(c, X(p.x), Y(p.y)));
+  c.stroke(); c.setLineDash([]);
+  pts.forEach((p, i) => {
+    const extremo = i === 0 || i === n - 1;
+    c.beginPath();
+    if (extremo) c.rect(X(p.x) - 4, Y(p.y) - 4, 8, 8); else c.arc(X(p.x), Y(p.y), 4, 0, 2 * Math.PI);
+    c.fillStyle = i === envEd.sel ? '#ffd166' : (extremo ? '#9aa4ae' : '#e6e6e6');
+    c.fill(); c.strokeStyle = '#1e1e1e'; c.lineWidth = 1; c.stroke();
+  });
 }
 
 // -------- Painel: Série --------
@@ -1906,14 +2024,11 @@ export function atualizarPainel() {
     document.getElementById('cAleatDurVal').textContent = ad + '%';
 
     // Envelope
-    const env = cam.envelope || { a:5, d:10, s:70, r:15, nivelSustain:0.7, rigor:100 };
-    document.getElementById('envA').value = env.a.toFixed(1);
-    document.getElementById('envD').value = env.d.toFixed(1);
-    document.getElementById('envS').value = env.s.toFixed(1);
-    document.getElementById('envR').value = env.r.toFixed(1);
-    document.getElementById('envSustain').value = env.nivelSustain;
-    document.getElementById('envRigor').value = env.rigor;
-    renderizarEnvelope(env);
+    if (!cam.envelope || !cam.envelope.pontos) cam.envelope = normalizarEnvelope(cam.envelope);
+    if (envEd.camId !== cam.id) { envEd.camId = cam.id; envEd.sel = -1; envEd.arrasto = false; }
+    if (envEd.sel >= cam.envelope.pontos.length) envEd.sel = -1;
+    renderizarEnvelope(cam.envelope);
+    atualizarCamposEnvelope(cam);
 
     // Quantização
     const modo = cam.quantizacaoAltura.modo || 'livre';

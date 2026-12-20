@@ -187,13 +187,13 @@
         <div id="blocoEnvelope">
         <hr>
         <h3>Envelope</h3>
-        <div class="envelopeBox"><canvas id="envPreview" width="280" height="70"></canvas></div>
-        <label>A (ataque %) <input type="number" id="envA" min="0" max="100" step="1" value="5"></label>
-        <label>D (decaimento %) <input type="number" id="envD" min="0" max="100" step="1" value="10"></label>
-        <label>S (sustentação %) <input type="number" id="envS" min="0" max="100" step="1" value="70"></label>
-        <label>R (release %) <input type="number" id="envR" min="0" max="100" step="1" value="15"></label>
-        <label>Nível de sustain <input type="number" id="envSustain" min="0" max="1" step="0.05" value="0.7"></label>
-        <label>Rigor (%) <input type="number" id="envRigor" min="0" max="100" step="1" value="100"></label>
+        <div class="envelopeBox"><canvas id="envPreview" width="280" height="120"
+          title="Clique no vazio: novo ponto · arraste: move · botão direito: apaga. O primeiro e o último ponto só sobem e descem."></canvas></div>
+        <div class="dica">clique cria · arraste move · botão direito apaga (até 32 pontos)</div>
+        <label>Ponto: tempo <input type="number" id="envPontoX" min="0" max="100" step="0.5"><span>%</span></label>
+        <label>Ponto: amplitude <input type="number" id="envPontoY" min="0" max="1" step="0.01"></label>
+        <label>Desvio de tempo <input type="number" id="envDesvioT" min="0" max="100" step="1" value="0"><span>%</span></label>
+        <label>Desvio de amplitude <input type="number" id="envDesvioA" min="0" max="100" step="1" value="0"><span>%</span></label>
         </div>
 
         <hr>
