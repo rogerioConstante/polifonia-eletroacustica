@@ -339,6 +339,15 @@ button.ms.msSolo.ligado, #btnSoloTodas.ligado { background: #c9a227; color: #222
 
 #painel .credito { margin: -4px 0 10px; font-size: 11px; opacity: .65; }
 #painel .credito a { color: inherit; }
+/* Título e crédito presos no topo do painel enquanto o resto rola por baixo.
+   As margens negativas cobrem o padding do painel (12px), para que nada
+   apareça acima ou dos lados do cabeçalho. */
+#painel .cabecalhoPainel {
+  position: sticky; top: -12px; z-index: 5;
+  margin: -12px -12px 10px; padding: 12px 12px 0;
+  background: #2b2b2b; border-bottom: 1px solid #1c1c1c;
+}
+#painel .cabecalhoPainel .credito { margin-bottom: 8px; }
 
 /* Editor flutuante do ponto de automação (duplo clique no ponto) */
 #editorPonto {
